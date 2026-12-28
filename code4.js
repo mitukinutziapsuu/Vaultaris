@@ -1880,21 +1880,11 @@ gdjs.BattleCode.userFunc0x3913b48(runtimeScene);
     try { im.onMouseButtonReleased(LEFT); } catch (e) {}
     st.holdWasActive = false;
   }
-  let clickConsumed = false;
-  if (inspectable && !overUI && justPressed) {
-    if (overKey !== '') {
-      if (st.lockKey === overKey) st.lockKey = ''; else st.lockKey = overKey;
-      clickConsumed = true;
-    } else {
-      st.lockKey = '';
-    }
-  }
-  if (clickConsumed) { try { im.onMouseButtonReleased(LEFT); } catch (e) {} }
-  if (!inspectable) st.lockKey = '';
+  // Combat inspection is transient. Clicking never locks or consumes board input.
+  st.lockKey = '';
   let activeKey = '';
   if (inspectable) {
-    if (st.lockKey !== '' && enemies.some((e) => e.key === st.lockKey)) activeKey = st.lockKey;
-    else if (hoverKey !== '') activeKey = hoverKey;
+    if (hoverKey !== '') activeKey = hoverKey;
     else if (holdKey !== '') activeKey = holdKey;
   }
   sv.get('InspHoverKey').setString(hoverKey);
@@ -8060,7 +8050,7 @@ let isConditionTrue_0 = false;
 if (!elseEventsChainSatisfied) {
 gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBattleInfoTextObjects2);
 {for(var i = 0, len = gdjs.BattleCode.GDBattleInfoTextObjects2.length ;i < len;++i) {
-    gdjs.BattleCode.GDBattleInfoTextObjects2[i].getBehavior("Text").setText("Skill unavailable");
+    gdjs.BattleCode.GDBattleInfoTextObjects2[i].getBehavior("Text").setText("No Skill Charges Left");
 }
 }
 elseEventsChainSatisfied = true;
@@ -8477,7 +8467,7 @@ gdjs.BattleCode.userFunc0x2781d68 = function GDJSInlineCode(runtimeScene) {
   const cols = Math.round(sv.get('BoardCols').getAsNumber());
   const rows = Math.round(sv.get('BoardRows').getAsNumber());
   const say = function (m) { try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText(m); } catch (e) {} };
-  if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) { say('Out of range — pick another tile'); return; }
+  if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) { say('Out Of Bounds - choose another tile'); return; }
   const sel = sv.get('AttackSelected').getAsString();
   if (!VC.plan || VC.plan.skillId !== sel) VC.startPlan(sel);
   const res = VC.onTileClick(gx, gy);

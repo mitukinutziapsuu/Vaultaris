@@ -7770,13 +7770,28 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       let exists = false;
       for (const o of objs('NpcToken')) if (o.__npcId === npc.id) { exists = true; break; }
       if (exists) continue;
-      if (!cellSafe(npc.gx, npc.gy)) continue;
+      // Map generation can put water or an obstacle on the requested anchor.
+      // Find the nearest safe deck cell instead of leaving the NPC invisible.
+      let nx = npc.gx, ny = npc.gy;
+      if (!cellSafe(nx, ny)) {
+        let best = Infinity;
+        const w = Math.round(sv.get('AdvMapW').getAsNumber());
+        const h = Math.round(sv.get('AdvMapH').getAsNumber());
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const dist = Math.abs(x - npc.gx) + Math.abs(y - npc.gy);
+          if (dist < best && cellSafe(x, y)) { best = dist; nx = x; ny = y; }
+        }
+        if (!Number.isFinite(best)) continue;
+      }
       const inst = runtimeScene.createObject('NpcToken');
       if (!inst) continue;
-      inst.setPosition(npc.gx * TS, npc.gy * TS);
+      try { inst.setAnimationName('Down'); } catch (e) {}
       try { inst.setWidth(TS); inst.setHeight(TS); } catch (e) {}
+      inst.setPosition(nx * TS, ny * TS);
       try { inst.setColor(npc.tint); } catch (e) {}
-      try { inst.getBehavior('Animation').setAnimationName('Down'); } catch (e) {}
+      inst.setOpacity(255);
+      const player = first('Adventurer');
+      inst.setZOrder(player ? player.getZOrder() + 1 : 100);
       inst.hide(false);
       inst.__npcId = npc.id;
     }

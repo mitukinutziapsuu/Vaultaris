@@ -51,11 +51,11 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     for(let n=0;n<120;n++){
       await sleep(1000);
       battle=await evaluate("(()=>{let s=__vaultarisGame.getSceneStack().getCurrentScene();return s ? {name:s.getName(),panels:s.getObjects('VAActionPanel').length,ui:s.getLayer('UI').getCameraWidth(),buttons:s.getObjects('BtnMeleeBg').map(o=>[o.getX(),o.getY()])} : {name:'loading',panels:0}})()");
-      if(battle.name==='Battle' && battle.panels===4)break;
+      if(battle.name==='Battle' && battle.panels>=6)break;
       if(errors.length)break;
     }
     console.log('Battle',battle);
-    if(battle?.name!=='Battle' || battle.panels!==4)process.exitCode=1;
+    if(battle?.name!=='Battle' || battle.panels<6)process.exitCode=1;
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);
@@ -134,11 +134,12 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       let target='skill', released=true, down=false, hits=0;
       const maps=gdjs.BattleCode;
       try {
-        g.get('EquippedSkill1Id').setString('skill_dash');
+        g.get('EquippedSkill1Id').setString('skill_shin_kick');
         if (!g.get('SkillDefinitions').getChildrenCount())
           g.get('SkillDefinitions').fromJSObject([{SkillId:'skill_dash',Name:'Dash',MaxUses:5,Tags:['Movement']}]);
         s.getObjects('HeroToken')[0].getVariables().getFromIndex(18).setBoolean(false);
-        for(const n of ['ActionCommitted','InputConsumed','PrevInput','PressLatched','BuffSelected','HasAttackProposal','Hz_InputLocked']) v.get(n).setBoolean(false);
+        for(const n of ['ActionCommitted','InputConsumed','PrevInput','PressLatched','BuffSelected','HasAttackProposal','Hz_InputLocked',
+          'CombatSettingsOpen','BossPopOpen','TutModalOpen']) v.get(n).setBoolean(false);
         v.get('BattleState').setString('PlayerPlanning');
         v.get('AttackSelected').setString('');
         input.isMouseButtonReleased=()=>released;
@@ -157,7 +158,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
           throw Error('Basic cooldown gate or message failed');
         v.get('BasicCooldown').setBoolean(false); target='skill';
         maps.eventsList80(s);
-        if(v.get('AttackSelected').getAsString()!=='skill_dash') throw Error('Skill did not select: '+JSON.stringify({
+        if(v.get('AttackSelected').getAsString()!=='skill_shin_kick') throw Error('Skill did not select: '+JSON.stringify({
           selected:v.get('AttackSelected').getAsString(),valid:v.get('Skill1Valid').getAsBoolean(),
           equipped:g.get('EquippedSkill1Id').getAsString(),defs:g.get('SkillDefinitions').getChildrenCount(),
           info:s.getObjects('BattleInfoText')[0]?.getBehavior('Text').getText(),hits,
@@ -168,13 +169,25 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
         }));
         released=false;
         for(let i=0;i<5;i++) maps.eventsList80(s);
-        if(v.get('AttackSelected').getAsString()!=='skill_dash') throw Error('Skill selection did not persist');
+        if(v.get('AttackSelected').getAsString()!=='skill_shin_kick') throw Error('Skill selection did not persist');
         // Exercise the same targeting planner used by the board before committing.
         const vc=s.__vc;
         s.getObjects('HeroToken')[0].getVariables().get('Energy').setNumber(99);
-        const plan=vc.startPlan('skill_dash');
+        const plan=vc.startPlan('skill_shin_kick');
         for(let n=0;n<plan.required.length;n++){
           const cells=vc.legalCells(plan.skillId,plan.required[n],vc.ctx(),plan);
+          if(n===0 && cells.length){
+            const ts=v.get('TileSize').getAsNumber(), ox=v.get('OriginX').getAsNumber(), oy=v.get('OriginY').getAsNumber();
+            const pt=s.getLayer('').convertInverseCoords(ox+(cells[0].x+.5)*ts,oy+(cells[0].y+.5)*ts);
+            VaultarisExportUi.attackPreview(s,{x:pt[0],y:pt[1],down:false});
+            if(!s.__vaHoverPreview || s.__vaHoverPreview.isHidden()) throw Error('Attack hover preview missing '+JSON.stringify({
+              aspect:plan.required[n],cell:cells[0],pt,selected:v.get('AttackSelected').getAsString(),
+              state:v.get('BattleState').getAsString(),
+              blockers:['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg','BtnConfirmMove','BtnSettingsCombat',
+                'BtnAlmanacCombat','short_button','long_button','BtnZoomIn','BtnZoomOut','BtnCenter'].filter(n=>
+                s.getObjects(n).some(o=>!o.isHidden() && VaultarisExportUi.overButton(o,s,pt[0],pt[1])))
+            }));
+          }
           if(!cells.length || !vc.onTileClick(cells[0].x,cells[0].y)) throw Error('No legal skill target');
         }
         v.get('PressLatched').setBoolean(true);
@@ -202,7 +215,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       return labels;
     })()`;
     console.log('Battle utility labels',await evaluate(utilityCheck));
-    await evaluate("__vaultarisGame.getSceneStack().replace('Adventure', true); true");
+    await evaluate("__vaultarisGame.getVariables().get('AdvMapId').setString('level_11_tutorial'); __vaultarisGame.getVariables().get('CurrentLevelId').setString('level_11'); __vaultarisGame.getSceneStack().replace('Adventure', true); true");
     let adventure=false;
     for(let n=0;n<90;n++){
       await sleep(1000);
@@ -212,6 +225,15 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(!adventure)throw Error('Adventure did not load');
     await sleep(1000);
     console.log('Adventure utility labels',await evaluate(utilityCheck));
+    const npcCheck=await evaluate(`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      const id=s.getVariables().get('AdvLoadedMapId').getAsString();
+      const npcs=s.getObjects('NpcToken').map(o=>({id:o.__npcId,hidden:o.isHidden(),width:o.getWidth(),height:o.getHeight()}));
+      if(id!=='level_11_tutorial' || !npcs.some(n=>n.id==='deckhand' && !n.hidden && n.width>0 && n.height>0))
+        throw Error('Level 11 NPC missing: '+JSON.stringify({id,npcs}));
+      return {id,npcs};
+    })()`);
+    console.log('Level 11 NPC',npcCheck);
     console.log('Exceptions',JSON.stringify(errors.slice(0,8)));
     if(errors.length)process.exitCode=1;
   } finally {socket?.close();browser.kill();server.close();}
