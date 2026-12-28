@@ -5,11 +5,14 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Collections.Generic;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
 
 public sealed class VaultarisPreviewServer {
     private readonly string root;
     private readonly TcpListener listener;
     private volatile bool running;
+    private readonly Dictionary<string, byte[]> compressed = new Dictionary<string, byte[]>();
     private readonly Dictionary<string,string> types = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
         {".html","text/html; charset=utf-8"}, {".js","text/javascript; charset=utf-8"},
         {".json","application/json"}, {".png","image/png"}, {".jpg","image/jpeg"},
@@ -80,6 +83,34 @@ public sealed class VaultarisPreviewServer {
                         Header(stream, "404 Not Found", "", 0); return;
                     }
                     using (FileStream input = File.OpenRead(file)) {
+                        long stamp = File.GetLastWriteTimeUtc(file).Ticks;
+                        string etag = "\"" + stamp.ToString("x") + "-" + input.Length.ToString("x") + "\"";
+                        bool hashed = Regex.IsMatch(Path.GetFileName(file), "^[a-fA-F0-9]{64}-");
+                        string cache = "ETag: " + etag + "\r\nCache-Control: " +
+                            (hashed ? "public, max-age=31536000, immutable" : "no-cache") + "\r\n";
+                        bool unchanged = false, acceptsGzip = false, hasRange = false;
+                        foreach (string line in lines) {
+                            if (line.Equals("If-None-Match: " + etag, StringComparison.OrdinalIgnoreCase)) unchanged = true;
+                            if (line.StartsWith("Accept-Encoding:", StringComparison.OrdinalIgnoreCase) && line.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) >= 0) acceptsGzip = true;
+                            if (line.StartsWith("Range:", StringComparison.OrdinalIgnoreCase)) hasRange = true;
+                        }
+                        if (unchanged) { Header(stream, "304 Not Modified", cache, 0); return; }
+                        if (acceptsGzip && !hasRange && (type.StartsWith("text/javascript") || type.StartsWith("text/html") || type == "application/json")) {
+                            byte[] bytes;
+                            string key = file + "|" + etag;
+                            lock (compressed) {
+                                if (!compressed.TryGetValue(key, out bytes)) {
+                                    using (MemoryStream output = new MemoryStream()) {
+                                        using (GZipStream gzip = new GZipStream(output, CompressionMode.Compress, true)) input.CopyTo(gzip);
+                                        bytes = output.ToArray();
+                                    }
+                                    compressed[key] = bytes;
+                                }
+                            }
+                            Header(stream, "200 OK", "Content-Type: " + type + "\r\nContent-Encoding: gzip\r\nVary: Accept-Encoding\r\n" + cache, bytes.Length);
+                            if (first[0] != "HEAD") stream.Write(bytes, 0, bytes.Length);
+                            return;
+                        }
                         long start = 0, end = input.Length - 1;
                         bool partial = false;
                         foreach (string line in lines) {
@@ -96,7 +127,7 @@ public sealed class VaultarisPreviewServer {
                             break;
                         }
                         long length = Math.Max(0, end - start + 1);
-                        string extra = "Content-Type: " + type + "\r\nAccept-Ranges: bytes\r\n";
+                        string extra = "Content-Type: " + type + "\r\nAccept-Ranges: bytes\r\n" + cache;
                         if (partial) extra += "Content-Range: bytes " + start + "-" + end + "/" + input.Length + "\r\n";
                         Header(stream, partial ? "206 Partial Content" : "200 OK", extra, length);
                         if (first[0] == "HEAD") return;

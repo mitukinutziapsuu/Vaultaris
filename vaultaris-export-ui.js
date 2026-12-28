@@ -14,11 +14,101 @@ globalThis.VaultarisExportUi = (() => {
     return {x,y,down};
   };
   const first = (scene, name) => scene.getObjects(name)[0];
+  // Some embedded browsers deliver pointer events without a matching mouse
+  // move. Keep GDevelop's cursor and release at the actual canvas position.
+  let inputGame = null, activePointer = null;
+  const actionNames = ['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg'];
+  // The legacy backgrounds are PrimitiveDrawings. Clearing them also changes
+  // their bounds, so they must never be used to hit-test the visible buttons.
+  function overAction(scene, name, x, y) {
+    const rect = scene.__vaActionRects?.[actionNames.indexOf(name)];
+    const layer = scene.getLayer('UI');
+    if (!rect || !layer || rect.hidden) return false;
+    const p = layer.convertCoords(x,y);
+    return p[0] >= rect.x && p[0] <= rect.x + rect.w &&
+      p[1] >= rect.y && p[1] <= rect.y + rect.h;
+  }
+  function syncPointer(event, phase) {
+    if (!inputGame || inputGame.getSceneStack().getCurrentScene()?.getName() !== 'Battle') return;
+    const canvas = phase === 'up' || phase === 'move' ? activePointer?.canvas || event.target : event.target;
+    if (!(canvas instanceof HTMLCanvasElement) || !event.isPrimary || event.button > 0) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (event.clientX - rect.left) * inputGame.getGameResolutionWidth() / rect.width;
+    const y = (event.clientY - rect.top) * inputGame.getGameResolutionHeight() / rect.height;
+    const input = inputGame.getInputManager();
+    input.onMouseMove(x, y);
+    if (phase === 'down') {
+      const scene = inputGame.getSceneStack().getCurrentScene();
+      const button = actionNames.find(name => overAction(scene,name,x,y));
+      activePointer = {id:event.pointerId, canvas, button, scene};
+      input.onMouseButtonPressed(0);
+    } else if (phase === 'up' && activePointer?.id === event.pointerId) {
+      const {button, scene} = activePointer;
+      if (button && scene === inputGame.getSceneStack().getCurrentScene() &&
+          overAction(scene,button,x,y)) scene.__vaActionClick = button;
+      input.onMouseButtonReleased(0);
+      activePointer = null;
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', e => syncPointer(e,'down'), true);
+    document.addEventListener('pointermove', e => syncPointer(e,'move'), true);
+    document.addEventListener('pointerup', e => syncPointer(e,'up'), true);
+    document.addEventListener('pointercancel', () => {
+      if (activePointer && inputGame) inputGame.getInputManager().onMouseButtonReleased(0);
+      activePointer = null;
+    }, true);
+  }
   function overButton(object, scene, x, y) {
+    if (!object) return false;
     const layer = scene.getLayer(object.getLayer());
     const point = layer ? layer.convertCoords(x, y) : [x, y];
     return point[0] >= object.getAABBLeft() && point[0] <= object.getAABBRight() &&
       point[1] >= object.getAABBTop() && point[1] <= object.getAABBBottom();
+  }
+  // Generated sprite collision tests do not follow the resized panel hitboxes.
+  // Use the same UI rectangle that is drawn for these action buttons.
+  function actionHit(scene, name) {
+    // Action buttons are dispatched on pointer release below. Do not let the
+    // generated mouse-release events toggle the same action a second time.
+    if (actionNames.includes(name)) return false;
+    const p = pointer(scene);
+    return overButton(first(scene, name), scene, p.x, p.y);
+  }
+  function isOverCombatUI(scene, x, y) {
+    // Test the rendered panels, whose bounds are independent of the old
+    // PrimitiveDrawing collision masks.
+    if (actionNames.some(name => overAction(scene,name,x,y))) return true;
+    const panels = [...(scene.__vaUtilityPanels || [])];
+    if (panels.some(o => o && !o.isHidden() && overButton(o,scene,x,y))) return true;
+    const names = ['BtnConfirmMove','BtnZoomIn','BtnZoomOut','BtnCenter',
+      'BtnCancelCharge','long_button','short_button','BtnBossNext','BtnBossStay'];
+    return names.some(name => scene.getObjects(name).some(o =>
+      !o.isHidden() && overButton(o,scene,x,y)));
+  }
+  function dispatchAction(scene) {
+    const name = scene.__vaActionClick;
+    if (!name) return;
+    scene.__vaActionClick = null;
+    const v = scene.getVariables();
+    const record = scene.__vaLastAction = {name, before:v.get('AttackSelected').getAsString()};
+    if (v.get('BattleState').getAsString() !== 'PlayerPlanning' ||
+        ['ActionCommitted','CombatSettingsOpen','BossPopOpen','TutModalOpen'].some(k=>v.get(k).getAsBoolean())) return;
+    const code = gdjs.BattleCode;
+    if (name === 'BtnMeleeBg') {
+      if (v.get('BasicCooldown').getAsBoolean() && v.get('ExtraAttacks').getAsNumber()<1)
+        return flashFeedback(scene,'Attack is on cooldown (1 turn)');
+      code.eventsList53(scene);
+    } else if (name === 'BtnRangedBg') code.eventsList55(scene);
+    else if (name === 'BtnSkillBg') code.eventsList57(scene);
+    else if (name === 'BtnBuffBg') {
+      if (!v.get('BuffAvailable').getAsBoolean()) return flashFeedback(scene,'No Skill Charges Left');
+      code.eventsList59(scene);
+    }
+    record.after = v.get('AttackSelected').getAsString();
+    record.valid = [v.get('Skill1Valid').getAsBoolean(),v.get('Skill2Valid').getAsBoolean()];
+    record.ids = ['EquippedSkill1Id','EquippedSkill2Id'].map(k=>scene.getGame().getVariables().get(k).getAsString());
   }
   // PanelSprite.setTexture only reads already-loaded textures. Load each state
   // first, and retain the previous texture until the new image is ready.
@@ -90,6 +180,29 @@ globalThis.VaultarisExportUi = (() => {
       }
     });
   }
+  function cameraIcon(scene, layer) {
+    const center = first(scene,'BtnCenter');
+    if (!center || center.isHidden()) { scene.__vaCenterIcon?.hide(true); return; }
+    let icon = scene.__vaCenterIcon;
+    if (!icon) {
+      icon = scene.createObject('AspectPreview');
+      if (!icon) return;
+      icon.setLayer('UI'); icon.setZOrder(35); scene.__vaCenterIcon = icon;
+    }
+    center.setOpacity(0);
+    icon.clear(); icon.hide(false); icon.setCoordinatesRelative(false);
+    icon.setFillColor('125;240;255'); icon.setFillOpacity(255); icon.setOutlineOpacity(0);
+    const x=center.getX()+28, y=center.getY()+28;
+    // Four corners, cardinal ticks and a center dot stay sharp at every scale.
+    for (const sx of [-1,1]) for (const sy of [-1,1]) {
+      const a=x+sx*14,b=y+sy*14;
+      icon.drawRectangle(Math.min(a,a-sx*6),Math.min(b,b-sy*2),Math.max(a,a-sx*6),Math.max(b,b-sy*2));
+      icon.drawRectangle(Math.min(a,a-sx*2),Math.min(b,b-sy*6),Math.max(a,a-sx*2),Math.max(b,b-sy*6));
+    }
+    icon.drawRectangle(x-2,y-2,x+2,y+2);
+    icon.drawRectangle(x-1,y-19,x+1,y-11); icon.drawRectangle(x-1,y+11,x+1,y+19);
+    icon.drawRectangle(x-19,y-1,x-11,y+1); icon.drawRectangle(x+11,y-1,x+19,y+1);
+  }
   function attackPreview(scene, p) {
     const sv = scene.getVariables(), gv = scene.getGame().getVariables();
     let preview = scene.__vaHoverPreview;
@@ -99,7 +212,8 @@ globalThis.VaultarisExportUi = (() => {
     if (!id || sv.get('BattleState').getAsString() !== 'PlayerPlanning' ||
         sv.get('ActionCommitted').getAsBoolean() || sv.get('CombatSettingsOpen').getAsBoolean() ||
         sv.get('BossPopOpen').getAsBoolean() || sv.get('TutModalOpen').getAsBoolean()) return hide();
-    for (const name of ['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg','BtnConfirmMove',
+    if (isOverCombatUI(scene,p.x,p.y)) return hide();
+    for (const name of ['BtnConfirmMove',
       'BtnSettingsCombat','BtnAlmanacCombat','short_button','long_button','BtnZoomIn','BtnZoomOut','BtnCenter']) {
       for (const o of scene.getObjects(name)) {
         if (!o.isHidden() && overButton(o,scene,p.x,p.y)) return hide();
@@ -188,18 +302,18 @@ globalThis.VaultarisExportUi = (() => {
       const buttonNames=['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg','BtnConfirmMove',
         'BtnSettingsCombat','BtnAlmanacCombat','CbtSettingsBg','CbtAlmanacBg',
         'short_button','long_button','BtnZoomIn','BtnZoomOut','BtnCenter','BtnCancelCharge'];
-      let onUI=buttonNames.some(n=>scene.getObjects(n).some(over));
-      if(scene.getObjects('BtnMeleeBg').some(over) && sv.get('BasicCooldown').getAsBoolean() && sv.get('ExtraAttacks').getAsNumber()<1)
+      let onUI=isOverCombatUI(scene,p.x,p.y) || buttonNames.some(n=>scene.getObjects(n).some(over));
+      if(overAction(scene,'BtnMeleeBg',p.x,p.y) && sv.get('BasicCooldown').getAsBoolean() && sv.get('ExtraAttacks').getAsNumber()<1)
         flashFeedback(scene,'Attack is on cooldown (1 turn)');
       else {
         for(const [name,valid,id] of [['BtnRangedBg','Skill1Valid','EquippedSkill1Id'],['BtnSkillBg','Skill2Valid','EquippedSkill2Id']]){
-          if(scene.getObjects(name).some(over) && !sv.get(valid).getAsBoolean()){
+          if(overAction(scene,name,p.x,p.y) && !sv.get(valid).getAsBoolean()){
             const sid=scene.getGame().getVariables().get(id).getAsString();
             const attack=scene.__vc?.tagsOf(sid).includes('Attack');
             flashFeedback(scene,attack?'Attack On Cooldown/Unavailable':'No Skill Charges Left');
           }
         }
-        if(scene.getObjects('BtnBuffBg').some(over) && !sv.get('BuffAvailable').getAsBoolean())
+        if(overAction(scene,'BtnBuffBg',p.x,p.y) && !sv.get('BuffAvailable').getAsBoolean())
           flashFeedback(scene,'No Skill Charges Left');
       }
       if(!onUI){
@@ -220,7 +334,7 @@ globalThis.VaultarisExportUi = (() => {
       f.text.hide(false);
       f.text.setColor(color);
       const width=Math.min(520,layer.getCameraWidth()-24);
-      const x=layer.getCameraX()-width/2, y=layer.getCameraY()-layer.getCameraHeight()/2+150;
+      const x=layer.getCameraX()-width/2, y=layer.getCameraY()-layer.getCameraHeight()/2+190;
       textIn(f.text,x,y,width,40);
     } else f.text.hide(true);
   }
@@ -253,15 +367,18 @@ globalThis.VaultarisExportUi = (() => {
     world.setCameraY(sv.get('OriginY').getAsNumber() + rows * ts / 2 + 120 / z);
   }
   function battle(scene) {
+    inputGame = scene.getGame();
+    dispatchAction(scene);
     utilityButtons(scene,'Battle');
     const layer = scene.getLayer('UI');
     if (!layer) return;
+    cameraIcon(scene,layer);
     const width = layer.getCameraWidth(), height = layer.getCameraHeight();
     if (!Number.isFinite(width) || width < 100 || height < 100) return;
     const left = layer.getCameraX() - width / 2;
     const top = layer.getCameraY() - height / 2;
-    const gap = 8, pad = 12, bw = Math.min(125, (width - pad * 2 - gap) / 2), bh = 56;
-    const columns = width >= 4 * bw + 3 * gap + 2 * pad ? 4 : 2;
+    const gap = 8, pad = 12, columns = width >= 640 ? 4 : 2;
+    const bw = Math.min(200, (width - 2*pad - (columns-1)*gap) / columns), bh = 64;
     const rows = Math.ceil(4 / columns);
     // Keep the action group, confirmation and back controls inside the UI viewport.
     const groupW = columns * bw + (columns - 1) * gap;
@@ -274,6 +391,13 @@ globalThis.VaultarisExportUi = (() => {
     attackPreview(scene,p);
     feedbackTick(scene,p);
     scene.__vaActionPanels ||= [];
+    scene.__vaActionRects ||= [];
+    let glow = scene.__vaSelectionGlow;
+    if (!glow) {
+      glow = scene.createObject('AspectPreview');
+      if (glow) { glow.setLayer('UI'); glow.setZOrder(12); scene.__vaSelectionGlow = glow; }
+    }
+    if (glow) { glow.clear(); glow.hide(true); }
     actions.forEach((name, i) => {
       const bg = first(scene, name + 'Bg'), label = first(scene, name);
       if (!bg || !label) return;
@@ -286,15 +410,22 @@ globalThis.VaultarisExportUi = (() => {
       }
       const x = left + (width - groupW) / 2 + (i % columns) * (bw + gap);
       const y = actionY + Math.floor(i / columns) * (bh + gap);
+      scene.__vaActionRects[i] = {x,y,w:bw,h:bh,hidden:bg.isHidden()};
       bg.setX(x); bg.setY(y);
+      // Changing fill opacity does not erase shapes already drawn by the
+      // generated events. Clear that legacy drawing before keeping its hitbox.
+      if (typeof bg.clear === 'function') bg.clear();
       bg.setRectangularCollisionMask(0,0,bw,bh);
       bg.setFillOpacity(0); bg.setOutlineOpacity(0); // Keep the input collision mask.
       visual.setPosition(x,y); visual.setSize(bw,bh);
       visual.hide(bg.isHidden());
       textIn(label,x,y,bw,bh);
+      try { label.setCharacterSize(22); } catch (e) {}
       label.setZOrder(30);
       const sv = scene.getVariables();
       const basicCd = sv.get('BasicCooldown').getAsBoolean() && sv.get('ExtraAttacks').getAsNumber() < 1;
+      const unavailable = [basicCd, !sv.get('Skill1Valid').getAsBoolean(),
+        !sv.get('Skill2Valid').getAsBoolean(), !sv.get('BuffAvailable').getAsBoolean()][i];
       const over = point[0] >= x && point[0] <= x+bw && point[1] >= y && point[1] <= y+bh;
       const chosen = sv.get('AttackSelected').getAsString();
       const gv = scene.getGame().getVariables();
@@ -302,11 +433,21 @@ globalThis.VaultarisExportUi = (() => {
         (i === 1 && chosen !== '' && chosen === gv.get('EquippedSkill1Id').getAsString()) ||
         (i === 2 && chosen !== '' && chosen === gv.get('EquippedSkill2Id').getAsString()) ||
         (i === 3 && sv.get('BuffSelected').getAsBoolean());
-      const state = i === 0 && basicCd ? 'Disabled' : over && p.down ? 'Pressed' :
+      const state = unavailable ? 'Disabled' : over && p.down ? 'Pressed' :
         selected ? 'Selected' : over ? 'Hover' : 'Normal';
       buttonTexture(visual, root + 'Button_Long_' + state + '.png', scene);
-      visual.setColor(selected ? '255;224;150' : '255;255;255');
-      visual.setOpacity(i === 0 && basicCd ? 128 : 255);
+      visual.setColor(selected ? '100;255;255' : '255;255;255');
+      visual.setOpacity(unavailable ? 128 : 255);
+      if (selected && glow && !bg.isHidden()) {
+        glow.hide(false); glow.setCoordinatesRelative(false);
+        glow.setFillColor('30;220;255'); glow.setFillOpacity(34);
+        glow.setOutlineColor('65;235;255'); glow.setOutlineOpacity(230);
+        glow.setOutlineSize(3); glow.drawRectangle(x+3,y+3,x+bw-3,y+bh-3);
+      }
+      try {
+        label.setOpacity(unavailable ? 128 : 255);
+        label.setColor(selected ? '120;245;255' : '255;255;255');
+      } catch (e) {}
       if (i === 0 && basicCd && over && p.down) {
         const info = first(scene, 'BattleInfoText');
         if (info) info.getBehavior('Text').setText('Attack is on cooldown (1 turn)');
@@ -323,5 +464,5 @@ globalThis.VaultarisExportUi = (() => {
       }
     }
   }
-  return {battle, utilityButtons, buttonTexture, overButton, flashFeedback, attackPreview};
+  return {battle, utilityButtons, buttonTexture, overButton, overAction, actionHit, isOverCombatUI, flashFeedback, attackPreview};
 })();

@@ -56,6 +56,40 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     }
     console.log('Battle',battle);
     if(battle?.name!=='Battle' || battle.panels<6)process.exitCode=1;
+    // Exercise the real browser pointer path, including the board/UI boundary.
+    // The legacy generated hitboxes do not match the resized visual panels.
+    await evaluate(`(()=>{const v=__vaultarisGame.getSceneStack().getCurrentScene().getVariables();
+      v.get('BattleState').setString('PlayerPlanning'); v.get('AttackSelected').setString('');
+      for(const k of ['ActionCommitted','CombatSettingsOpen','BossPopOpen','TutModalOpen','BasicCooldown'])
+        v.get(k).setBoolean(false); return true;})()`);
+    const clickAction = async index => {
+      const pt=await evaluate(`(()=>{
+        const s=__vaultarisGame.getSceneStack().getCurrentScene(), r=s.__vaActionRects[${index}];
+        const p=s.getLayer('UI').convertInverseCoords(r.x+r.w/2,r.y+r.h/2);
+        const b=document.querySelector('canvas').getBoundingClientRect();
+        return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+          y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};
+      })()`);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...pt});
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...pt});
+      await sleep(100);
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...pt});
+      await sleep(200);
+      return evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();return {
+        selected:s.getVariables().get('AttackSelected').getAsString(),
+        action:s.__vaLastAction?.name, feedback:s.__vaFeedback?.message || '',
+        over:VaultarisExportUi.overAction(s,['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg'][${index}],
+          __vaultarisGame.getInputManager().getMouseX(),__vaultarisGame.getInputManager().getMouseY())};})()`);
+    };
+    const jabPointer=await clickAction(0);
+    if(jabPointer.selected!=='weapon' || jabPointer.action!=='BtnMeleeBg' || !jabPointer.over ||
+      jabPointer.feedback.includes('Out Of Bounds')) throw Error('Jab pointer failed '+JSON.stringify(jabPointer));
+    for(const i of [1,2,3]) {
+      const result=await clickAction(i);
+      if(!result.over || result.feedback.includes('Out Of Bounds')) throw Error('Action pointer failed '+JSON.stringify(result));
+    }
+    await clickAction(0);
+    console.log('Real action-button pointer checks passed');
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);
@@ -131,6 +165,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       const s=__vaultarisGame.getSceneStack().getCurrentScene(), v=s.getVariables();
       const g=__vaultarisGame.getVariables(), input=gdjs.evtTools.input;
       const old=[input.isMouseButtonReleased,input.isMouseButtonPressed,input.hasAnyTouchOrMouseStarted,input.cursorOnObject];
+      const oldActionHit=VaultarisExportUi.actionHit;
       let target='skill', released=true, down=false, hits=0;
       const maps=gdjs.BattleCode;
       try {
@@ -150,6 +185,11 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
           : target==='basic' ? maps.mapOfGDgdjs_9546BattleCode_9546GDBtnMeleeBgObjects2Objects
           : maps.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects);
           if(hit) hits++; return hit; };
+        VaultarisExportUi.actionHit=(_scene,name)=>{
+          const hit=name===(target==='skill'?'BtnRangedBg':target==='basic'?'BtnMeleeBg':'BtnConfirmMove');
+          if(hit) hits++;
+          return hit;
+        };
         target='basic';
         v.get('BasicCooldown').setBoolean(true); v.get('ExtraAttacks').setNumber(0);
         maps.eventsList80(s);
@@ -202,6 +242,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
         }));
         return 'Skill selected, retained, and committed';
       } finally {
+        VaultarisExportUi.actionHit=oldActionHit;
         [input.isMouseButtonReleased,input.isMouseButtonPressed,input.hasAnyTouchOrMouseStarted,input.cursorOnObject]=old;
       }
     }

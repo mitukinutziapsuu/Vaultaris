@@ -7595,7 +7595,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -8459,6 +8459,10 @@ gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnAlmanacCombatObjects2Objects
 gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDCbtAlmanacBgObjects2Objects = Hashtable.newFrom({"CbtAlmanacBg": gdjs.BattleCode.GDCbtAlmanacBgObjects2});
 gdjs.BattleCode.userFunc0x2781d68 = function GDJSInlineCode(runtimeScene) {
 "use strict";
+  // Button presses are never board targets, even when the old generated
+  // collision masks disagree with the resized panel sprites.
+  const input = runtimeScene.getGame().getInputManager();
+  if (globalThis.VaultarisExportUi.isOverCombatUI(runtimeScene,input.getMouseX(),input.getMouseY())) return;
   const sv = runtimeScene.getVariables();
   const VC = runtimeScene.__vc;
   if (!VC) return;
@@ -9868,7 +9872,7 @@ isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnMeleeBgObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnMeleeBg');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -9933,7 +9937,7 @@ isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnMeleeBgObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnMeleeBg');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -9971,7 +9975,7 @@ isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnRangedBgObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnRangedBg');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10022,7 +10026,7 @@ isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnSkillBgObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnSkillBg');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10063,7 +10067,7 @@ isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnBuffBgObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnBuffBg');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10407,7 +10411,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10536,7 +10540,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10619,7 +10623,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10731,7 +10735,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10829,7 +10833,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");
@@ -10931,7 +10935,7 @@ if(isConditionTrue_1) {
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects, runtimeScene, true, false, true);
+isConditionTrue_0 = globalThis.VaultarisExportUi.actionHit(runtimeScene, 'BtnConfirmMove');
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 {isConditionTrue_0 = (runtimeScene.getScene().getVariables().getFromIndex(373).getAsString() == "PlayerPlanning");

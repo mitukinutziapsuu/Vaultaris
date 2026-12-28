@@ -7720,13 +7720,7 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
   const base = runtimeScene.getLayer('');
   const LEFT = (gdjs.InputManager && gdjs.InputManager.MOUSE_LEFT_BUTTON !== undefined) ? gdjs.InputManager.MOUSE_LEFT_BUTTON : 0;
   const st = runtimeScene.__npc || (runtimeScene.__npc = { byObj: {}, rearm: false, wasPressed: false, pinGX: -99, pinGY: -99 });
-  const NPCS = [
-    { id: 'deckhand', name: 'Deckhand', mapId: 'level_11_tutorial', gx: 5, gy: 5, radius: 1.6, tint: '255;200;120', repeat: ['Welcome aboard. Watch the planks, and ask if you need a hand.'], once: [] },
-    { id: 'harbor_keeper', name: 'Harbor Keeper', mapId: 'waterdeck_12', gx: 4, gy: 27, radius: 1.6, tint: '160;200;255', repeat: ['Mind the tide, friend.'], once: [{ id: 'harbor_keeper_first', text: 'The harbor lights stay lit for those who keep watch.' }] },
-    { id: 'deck_trainer', name: 'Deck Trainer', mapId: 'waterdeck_14', gx: 4, gy: 27, radius: 1.6, tint: '170;255;170', repeat: ['Training waits until the deck is ready.'], once: [] },
-    { id: 'stone_merchant', name: 'Stone Merchant', mapId: 'waterdeck_16', gx: 4, gy: 29, radius: 1.6, tint: '255;170;220', repeat: ['Stones for sale once the market opens.'], once: [] },
-    { id: 'wandering_artificer', name: 'Wandering Artificer', mapId: 'waterdeck_18', gx: 4, gy: 31, radius: 1.6, tint: '220;220;255', repeat: ['Fine work takes time.'], once: [] }
-  ];
+  const NPCS = globalThis.VaultarisStory.npcs;
   const objs = (n) => { try { return runtimeScene.getObjects(n); } catch (e) { return []; } };
   const first = (n) => { const a = objs(n); return a.length > 0 ? a[0] : null; };
   const TS = Math.round(sv.get('AdvTile').getAsNumber()) || 96;
@@ -7785,10 +7779,10 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       }
       const inst = runtimeScene.createObject('NpcToken');
       if (!inst) continue;
-      try { inst.setAnimationName('Down'); } catch (e) {}
+      inst.setAnimationName(npc.animation);
       try { inst.setWidth(TS); inst.setHeight(TS); } catch (e) {}
       inst.setPosition(nx * TS, ny * TS);
-      try { inst.setColor(npc.tint); } catch (e) {}
+      // Use the imported NPC colors without a tint.
       inst.setOpacity(255);
       const player = first('Adventurer');
       inst.setZOrder(player ? player.getZOrder() + 1 : 100);
@@ -7891,17 +7885,27 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     let idx = Math.round(sv.get('NpcLineIndex').getAsNumber());
     if (idx < 0) idx = 0;
     if (idx >= lines.length) idx = lines.length - 1;
-    const pw = Math.min(W - 24, 640), ph = 150;
-    const px0 = Math.round((W - pw) / 2), py0 = Math.round(H - ph - 16);
+    // UI coordinates scale down on landscape displays. Give dialogue more
+    // room there so the text remains readable at the rendered size.
+    const wide = W / H > 1;
+    const pw = Math.min(W - 24, wide ? 1100 : 720), ph = Math.min(wide ? 300 : 240, H - 32);
+    const left = ui.getCameraX() - W / 2, top = ui.getCameraY() - H / 2;
+    const px0 = Math.round(left + (W - pw) / 2), py0 = Math.round(top + H - ph - 16);
+    const portraitSpace = pw >= 480 ? (wide ? 180 : 124) : 16;
+    const size = (o,w,h) => {
+      if (typeof o.setSize === 'function') o.setSize(w,h);
+      else { o.setWidth(w); o.setHeight(h); }
+    };
     show(panel, true); show(portrait, true); show(nameT, true); show(bodyT, true); show(nextBg, true); show(nextT, true); show(promptT, false);
-    if (panel) { panel.setPosition(px0, py0); try { panel.setWidth(pw); panel.setHeight(ph); } catch (e) {} panel.setZOrder(80); }
-    if (portrait) { portrait.setPosition(px0 + 12, py0 + 25); try { portrait.setWidth(100); portrait.setHeight(100); } catch (e) {} portrait.setZOrder(81); }
-    if (nameT) { nameT.setPosition(px0 + 124, py0 + 12); try { nameT.setWidth(pw - 140); nameT.setCharacterSize(22); } catch (e) {} setText(nameT, npc ? npc.name : ''); nameT.setZOrder(82); }
-    if (bodyT) { bodyT.setPosition(px0 + 124, py0 + 44); try { bodyT.setWidth(pw - 140); bodyT.setCharacterSize(18); bodyT.setWrapping(true); bodyT.setWrappingWidth(pw - 140); } catch (e) {} setText(bodyT, lines[idx]); bodyT.setZOrder(82); }
-    const nbX = px0 + pw - 170, nbY = py0 + ph - 52;
-    if (nextBg) { nextBg.setPosition(nbX, nbY); try { nextBg.setWidth(160); nextBg.setHeight(40); } catch (e) {} nextBg.setZOrder(83); }
-    if (nextT) { nextT.setPosition(nbX + 8, nbY + 8); try { nextT.setWidth(144); nextT.setCharacterSize(18); } catch (e) {} setText(nextT, idx >= lines.length - 1 ? 'Close' : 'Next'); nextT.setZOrder(84); }
-    st.nextRect = { x: nbX, y: nbY, w: 160, h: 40 };
+    if (panel) { panel.setPosition(px0, py0); size(panel,pw,ph); panel.setZOrder(80); }
+    if (portrait) { show(portrait, portraitSpace > 16); if (npc && portrait.__npcPortraitKey !== npc.id) { portrait.setAnimationName(npc.animation); portrait.__npcPortraitKey = npc.id; } portrait.setPosition(px0 + 12, py0 + 40); try { portrait.setWidth(wide ? 150 : 100); portrait.setHeight(wide ? 150 : 100); } catch (e) {} portrait.setZOrder(81); }
+    if (nameT) { nameT.setPosition(px0 + portraitSpace, py0 + 12); try { nameT.setWidth(pw - portraitSpace - 16); nameT.setCharacterSize(wide ? 32 : 22); } catch (e) {} setText(nameT, npc ? npc.name : ''); nameT.setZOrder(82); }
+    if (bodyT) { bodyT.setPosition(px0 + portraitSpace, py0 + (wide ? 62 : 48)); try { bodyT.setWidth(pw - portraitSpace - 16); bodyT.setCharacterSize(wide ? 28 : 20); bodyT.setWrapping(true); bodyT.setWrappingWidth(pw - portraitSpace - 16); } catch (e) {} setText(bodyT, lines[idx]); bodyT.setZOrder(82); }
+    const nbW = wide ? 220 : 160, nbH = wide ? 56 : 40;
+    const nbX = px0 + pw - nbW - 10, nbY = py0 + ph - nbH - 10;
+    if (nextBg) { nextBg.setPosition(nbX, nbY); size(nextBg,nbW,nbH); nextBg.setZOrder(83); }
+    if (nextT) { nextT.setPosition(nbX + 8, nbY + 8); try { nextT.setWidth(nbW - 16); nextT.setCharacterSize(wide ? 26 : 20); } catch (e) {} setText(nextT, idx >= lines.length - 1 ? 'Close' : 'Next'); nextT.setZOrder(84); }
+    st.nextRect = { x: nbX, y: nbY, w: nbW, h: nbH };
     if (!st.rearm && (keyAdvance || justPressed)) {
       let ok = keyAdvance;
       if (!ok && justPressed && px !== null && st.nextRect) ok = px >= st.nextRect.x && px <= st.nextRect.x + st.nextRect.w && py >= st.nextRect.y && py <= st.nextRect.y + st.nextRect.h;
