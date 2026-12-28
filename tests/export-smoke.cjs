@@ -107,6 +107,111 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       return checks;
     }
     console.log('Combat checks',await evaluate('('+combatChecks.toString()+')()'));
+    async function buttonChecks() {
+      const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      const panel=s.createObject('VAActionPanel');
+      const states=['Normal','Hover','Pressed','Disabled','Selected'];
+      for(const shape of ['Long','Square']) for(const state of states) {
+        const name='assets/Buttons_batch2/Button_'+shape+'_'+state+'.png';
+        for(let n=0;n<150 && panel.__vaTexture!==name;n++) {
+          VaultarisExportUi.buttonTexture(panel,name,s);
+          if(panel.__vaTexture!==name) await new Promise(r=>setTimeout(r,100));
+        }
+        if(panel.__vaTexture!==name || !s.getGame().getImageManager().getPIXITexture(name).valid)
+          throw Error('Button texture failed: '+state);
+      }
+      panel.setLayer('UI'); panel.setPosition(100,100); panel.setSize(100,48);
+      const point=s.getLayer('UI').convertInverseCoords(150,124);
+      if(!VaultarisExportUi.overButton(panel,s,point[0],point[1])) throw Error('Button hit conversion');
+      panel.deleteFromScene();
+      return states;
+    }
+    console.log('Loaded button states',await evaluate('('+buttonChecks.toString()+')()'));
+    function skillCommitCheck() {
+      const s=__vaultarisGame.getSceneStack().getCurrentScene(), v=s.getVariables();
+      const g=__vaultarisGame.getVariables(), input=gdjs.evtTools.input;
+      const old=[input.isMouseButtonReleased,input.isMouseButtonPressed,input.hasAnyTouchOrMouseStarted,input.cursorOnObject];
+      let target='skill', released=true, down=false, hits=0;
+      const maps=gdjs.BattleCode;
+      try {
+        g.get('EquippedSkill1Id').setString('skill_dash');
+        if (!g.get('SkillDefinitions').getChildrenCount())
+          g.get('SkillDefinitions').fromJSObject([{SkillId:'skill_dash',Name:'Dash',MaxUses:5,Tags:['Movement']}]);
+        s.getObjects('HeroToken')[0].getVariables().getFromIndex(18).setBoolean(false);
+        for(const n of ['ActionCommitted','InputConsumed','PrevInput','PressLatched','BuffSelected','HasAttackProposal','Hz_InputLocked']) v.get(n).setBoolean(false);
+        v.get('BattleState').setString('PlayerPlanning');
+        v.get('AttackSelected').setString('');
+        input.isMouseButtonReleased=()=>released;
+        input.isMouseButtonPressed=()=>down;
+        input.hasAnyTouchOrMouseStarted=()=>false;
+        input.cursorOnObject=m=> {const hit=m === (target==='skill'
+          ? maps.mapOfGDgdjs_9546BattleCode_9546GDBtnRangedBgObjects2Objects
+          : target==='basic' ? maps.mapOfGDgdjs_9546BattleCode_9546GDBtnMeleeBgObjects2Objects
+          : maps.mapOfGDgdjs_9546BattleCode_9546GDBtnConfirmMoveObjects2Objects);
+          if(hit) hits++; return hit; };
+        target='basic';
+        v.get('BasicCooldown').setBoolean(true); v.get('ExtraAttacks').setNumber(0);
+        maps.eventsList80(s);
+        if(v.get('AttackSelected').getAsString()!=='' ||
+          s.getObjects('BattleInfoText')[0].getBehavior('Text').getText()!=='Attack is on cooldown (1 turn)')
+          throw Error('Basic cooldown gate or message failed');
+        v.get('BasicCooldown').setBoolean(false); target='skill';
+        maps.eventsList80(s);
+        if(v.get('AttackSelected').getAsString()!=='skill_dash') throw Error('Skill did not select: '+JSON.stringify({
+          selected:v.get('AttackSelected').getAsString(),valid:v.get('Skill1Valid').getAsBoolean(),
+          equipped:g.get('EquippedSkill1Id').getAsString(),defs:g.get('SkillDefinitions').getChildrenCount(),
+          info:s.getObjects('BattleInfoText')[0]?.getBehavior('Text').getText(),hits,
+          state:v.getFromIndex(373).getAsString(),selectedIndex:v.getFromIndex(361).getAsString(),
+          hero:s.getObjects('HeroToken').map(o=>[o.getVariables().getFromIndex(18).getAsBoolean(),o.getVariableBoolean(o.getVariables().getFromIndex(18),false,false)]),
+          globalIndex:g.getFromIndex(119).getAsString(),skillValid:v.getFromIndex(311).getAsBoolean(),
+          flags:[19,179,334,380].map(i=>v.getFromIndex(i).getAsBoolean())
+        }));
+        released=false;
+        for(let i=0;i<5;i++) maps.eventsList80(s);
+        if(v.get('AttackSelected').getAsString()!=='skill_dash') throw Error('Skill selection did not persist');
+        // Exercise the same targeting planner used by the board before committing.
+        const vc=s.__vc;
+        s.getObjects('HeroToken')[0].getVariables().get('Energy').setNumber(99);
+        const plan=vc.startPlan('skill_dash');
+        for(let n=0;n<plan.required.length;n++){
+          const cells=vc.legalCells(plan.skillId,plan.required[n],vc.ctx(),plan);
+          if(!cells.length || !vc.onTileClick(cells[0].x,cells[0].y)) throw Error('No legal skill target');
+        }
+        v.get('PressLatched').setBoolean(true);
+        v.get('TouchConfirmSuppressed').setBoolean(false);
+        v.get('SelectedChargeTurns').setNumber(0); v.get('SelectedUsesLeft').setNumber(5);
+        target='confirm'; down=true;
+        maps.eventsList80(s);
+        if(v.get('BattleState').getAsString()!=='PlayerCommitted') throw Error('Skill did not commit: '+JSON.stringify({
+          selected:v.getFromIndex(361).getAsString(),state:v.getFromIndex(373).getAsString(),
+          flags:[179,281,335,336,356,380].map(i=>v.getFromIndex(i).getAsBoolean()),
+          nums:[276,306].map(i=>v.getFromIndex(i).getAsNumber()),hits
+        }));
+        return 'Skill selected, retained, and committed';
+      } finally {
+        [input.isMouseButtonReleased,input.isMouseButtonPressed,input.hasAnyTouchOrMouseStarted,input.cursorOnObject]=old;
+      }
+    }
+    console.log('Skill handler check',await evaluate('('+skillCommitCheck.toString()+')()'));
+    const utilityCheck = `(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene(), l=s.getLayer('UI');
+      const names=s.getName()==='Battle' ? ['BtnSettingsCombat','BtnAlmanacCombat'] : ['BtnSettingsAdventure','BtnAlmanacAdventure'];
+      const labels=names.map(n=>{const o=s.getObjects(n)[0];return o && {text:o.getBehavior('Text').getText(),x:o.getX(),y:o.getY()};});
+      if(!labels.every(Boolean) || labels[0].text!=='Settings' || labels[1].text!=='Almanac' ||
+        labels[0].x!==labels[1].x || labels[1].y<=labels[0].y) throw Error('Utility labels misaligned');
+      return labels;
+    })()`;
+    console.log('Battle utility labels',await evaluate(utilityCheck));
+    await evaluate("__vaultarisGame.getSceneStack().replace('Adventure', true); true");
+    let adventure=false;
+    for(let n=0;n<90;n++){
+      await sleep(1000);
+      adventure=await evaluate("(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();return !!s && s.getName()==='Adventure'})()");
+      if(adventure || errors.length)break;
+    }
+    if(!adventure)throw Error('Adventure did not load');
+    await sleep(1000);
+    console.log('Adventure utility labels',await evaluate(utilityCheck));
     console.log('Exceptions',JSON.stringify(errors.slice(0,8)));
     if(errors.length)process.exitCode=1;
   } finally {socket?.close();browser.kill();server.close();}

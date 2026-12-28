@@ -14,6 +14,26 @@ globalThis.VaultarisExportUi = (() => {
     return {x,y,down};
   };
   const first = (scene, name) => scene.getObjects(name)[0];
+  function overButton(object, scene, x, y) {
+    const layer = scene.getLayer(object.getLayer());
+    const point = layer ? layer.convertCoords(x, y) : [x, y];
+    return point[0] >= object.getAABBLeft() && point[0] <= object.getAABBRight() &&
+      point[1] >= object.getAABBTop() && point[1] <= object.getAABBBottom();
+  }
+  // PanelSprite.setTexture only reads already-loaded textures. Load each state
+  // first, and retain the previous texture until the new image is ready.
+  function buttonTexture(object, name, scene) {
+    const cache = scene.__vaButtonTextures ||= new Map();
+    let texture = cache.get(name);
+    if (!texture) {
+      texture = scene.getGame().getImageManager().getOrLoadPIXITexture(name);
+      cache.set(name, texture);
+    }
+    if (!texture || !texture.valid || object.__vaTexture === name) return false;
+    object.setTexture(name, scene);
+    object.__vaTexture = name;
+    return true;
+  }
   const textIn = (text, x, y, w, h) => {
     if (!text) return;
     text.setX(x); text.setY(y + (h - text.getHeight()) / 2);
@@ -21,6 +41,34 @@ globalThis.VaultarisExportUi = (() => {
     const behavior = text.getBehavior('Text');
     if (behavior && behavior.setAlignment) behavior.setAlignment('center');
   };
+  function utilityButtons(scene, mode) {
+    const layer = scene.getLayer('UI');
+    const right = layer.getCameraX() + layer.getCameraWidth()/2 - 16;
+    const top = layer.getCameraY() - layer.getCameraHeight()/2 + 16;
+    const items = mode === 'Battle'
+      ? [['SettingsCombat','BtnSettingsCombat','CbtSettingsBg','Settings'],
+         ['AlmanacCombat','BtnAlmanacCombat','CbtAlmanacBg','Almanac']]
+      : [['BtnSettingsAdventure','BtnSettingsAdventure',null,'Settings'],
+         ['BtnAlmanacAdventure','BtnAlmanacAdventure',null,'Almanac']];
+    items.forEach(([target,labelName,legacy,name], index) => {
+      const x = right - 160, y = top + index * 56;
+      for (const kind of ['short_button','long_button']) {
+        for (const button of scene.getObjects(kind)) {
+          if (button.getVariables().get('Target').getAsString() !== target) continue;
+          button.setPosition(x,y); button.setSize(160,48);
+        }
+      }
+      // The old sprite backgrounds in Battle still serve as input targets.
+      if (legacy) for (const bg of scene.getObjects(legacy)) {
+        bg.setPosition(x,y); bg.setOpacity(0);
+      }
+      const label = first(scene,labelName);
+      if (label) {
+        label.getBehavior('Text').setText(name);
+        textIn(label,x,y,160,48);
+      }
+    });
+  }
   function fitLargeBoard(scene, ui, input) {
     const sv = scene.getVariables();
     const cols = Math.round(sv.get('BoardCols').getAsNumber());
@@ -50,6 +98,7 @@ globalThis.VaultarisExportUi = (() => {
     world.setCameraY(sv.get('OriginY').getAsNumber() + rows * ts / 2 + 120 / z);
   }
   function battle(scene) {
+    utilityButtons(scene,'Battle');
     const layer = scene.getLayer('UI');
     if (!layer) return;
     const width = layer.getCameraWidth(), height = layer.getCameraHeight();
@@ -89,13 +138,18 @@ globalThis.VaultarisExportUi = (() => {
       const sv = scene.getVariables();
       const basicCd = sv.get('BasicCooldown').getAsBoolean() && sv.get('ExtraAttacks').getAsNumber() < 1;
       const over = point[0] >= x && point[0] <= x+bw && point[1] >= y && point[1] <= y+bh;
-      const selected = (i === 0 && sv.get('AttackSelected').getAsString() === 'weapon') ||
+      const chosen = sv.get('AttackSelected').getAsString();
+      const gv = scene.getGame().getVariables();
+      const selected = (i === 0 && chosen === 'weapon') ||
+        (i === 1 && chosen !== '' && chosen === gv.get('EquippedSkill1Id').getAsString()) ||
+        (i === 2 && chosen !== '' && chosen === gv.get('EquippedSkill2Id').getAsString()) ||
         (i === 3 && sv.get('BuffSelected').getAsBoolean());
       const state = i === 0 && basicCd ? 'Disabled' : over && p.down ? 'Pressed' :
         selected ? 'Selected' : over ? 'Hover' : 'Normal';
-      if (visual.__vaState !== state) {
-        visual.setTexture(root + 'Button_Long_' + state + '.png', scene);
-        visual.__vaState = state;
+      buttonTexture(visual, root + 'Button_Long_' + state + '.png', scene);
+      if (i === 0 && basicCd && over && p.down) {
+        const info = first(scene, 'BattleInfoText');
+        if (info) info.getBehavior('Text').setText('Attack is on cooldown (1 turn)');
       }
     });
     for (const [target,y,h] of [['BtnConfirmMove',confirmY,48],['BtnBack',backY,40]]) {
@@ -109,5 +163,5 @@ globalThis.VaultarisExportUi = (() => {
       }
     }
   }
-  return {battle};
+  return {battle, utilityButtons, buttonTexture, overButton};
 })();

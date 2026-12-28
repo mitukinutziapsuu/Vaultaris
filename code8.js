@@ -924,7 +924,7 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
     for (const nm of UI_BLOCK) {
       for (const o of objs(nm)) {
         if (o.isHidden && o.isHidden()) continue;
-        if (px >= o.getAABBLeft() && px <= o.getAABBRight() && py >= o.getAABBTop() && py <= o.getAABBBottom()) { overUI = true; break; }
+        if (globalThis.VaultarisExportUi.overButton(o, runtimeScene, px, py)) { overUI = true; break; }
       }
       if (overUI) break;
     }
@@ -4503,8 +4503,8 @@ gdjs.AdventureCode.userFunc0x5855620(runtimeScene);
   const swap = (name, base) => {
     for (const o of runtimeScene.getObjects(name)) {
       let st = 'Normal';
-      if (px !== null && px >= o.getAABBLeft() && px <= o.getAABBRight() && py >= o.getAABBTop() && py <= o.getAABBBottom()) st = down ? 'Pressed' : 'Hover';
-      try { o.setTexture(base + st + '.png', runtimeScene); } catch (e) {}
+      if (px !== null && globalThis.VaultarisExportUi.overButton(o, runtimeScene, px, py)) st = down ? 'Pressed' : 'Hover';
+      globalThis.VaultarisExportUi.buttonTexture(o, base + st + '.png', runtimeScene);
     }
   };
   swap('long_button', 'assets/Buttons_batch2/Button_Long_');
@@ -12376,3 +12376,5 @@ return;
 }
 
 gdjs['AdventureCode'] = gdjs.AdventureCode;
+
+;(()=>{const original=gdjs.AdventureCode.func;gdjs.AdventureCode.func=function(scene){original.call(this,scene);globalThis.VaultarisExportUi.utilityButtons(scene,"Adventure");};})();

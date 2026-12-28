@@ -2662,8 +2662,8 @@ gdjs.SkillManagerCode.userFunc0x31d02b8 = function GDJSInlineCode(runtimeScene) 
   const swap = (name, base) => {
     for (const o of runtimeScene.getObjects(name)) {
       let st = 'Normal';
-      if (px !== null && px >= o.getAABBLeft() && px <= o.getAABBRight() && py >= o.getAABBTop() && py <= o.getAABBBottom()) st = down ? 'Pressed' : 'Hover';
-      try { o.setTexture(base + st + '.png', runtimeScene); } catch (e) {}
+      if (px !== null && globalThis.VaultarisExportUi.overButton(o, runtimeScene, px, py)) st = down ? 'Pressed' : 'Hover';
+      globalThis.VaultarisExportUi.buttonTexture(o, base + st + '.png', runtimeScene);
     }
   };
   swap('long_button', 'assets/Buttons_batch2/Button_Long_');

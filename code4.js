@@ -1840,7 +1840,7 @@ gdjs.BattleCode.userFunc0x3913b48(runtimeScene);
     for (const nm of UI_BLOCK) {
       for (const o of objs(nm)) {
         if (o.isHidden && o.isHidden()) continue;
-        if (px >= o.getAABBLeft() && px <= o.getAABBRight() && py >= o.getAABBTop() && py <= o.getAABBBottom()) { overUI = true; break; }
+        if (globalThis.VaultarisExportUi.overButton(o, runtimeScene, px, py)) { overUI = true; break; }
       }
       if (overUI) break;
     }
@@ -9875,7 +9875,7 @@ gdjs.copyArray(runtimeScene.getObjects("HeroToken"), gdjs.BattleCode.GDHeroToken
 
 let isConditionTrue_0 = false;
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonPressed(runtimeScene, "Left");
+isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnMeleeBgObjects2Objects, runtimeScene, true, false, true);
@@ -9940,7 +9940,7 @@ gdjs.copyArray(runtimeScene.getObjects("BtnMeleeBg"), gdjs.BattleCode.GDBtnMelee
 
 let isConditionTrue_0 = false;
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonPressed(runtimeScene, "Left");
+isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnMeleeBgObjects2Objects, runtimeScene, true, false, true);
@@ -9963,7 +9963,7 @@ isConditionTrue_0 = false;
 if (isConditionTrue_0) {
 gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBattleInfoTextObjects2);
 {for(var i = 0, len = gdjs.BattleCode.GDBattleInfoTextObjects2.length ;i < len;++i) {
-    gdjs.BattleCode.GDBattleInfoTextObjects2[i].getBehavior("Text").setText("Basic Attack cooling down");
+    gdjs.BattleCode.GDBattleInfoTextObjects2[i].getBehavior("Text").setText("Attack is on cooldown (1 turn)");
 }
 }
 }
@@ -9978,7 +9978,7 @@ gdjs.copyArray(runtimeScene.getObjects("HeroToken"), gdjs.BattleCode.GDHeroToken
 
 let isConditionTrue_0 = false;
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonPressed(runtimeScene, "Left");
+isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnRangedBgObjects2Objects, runtimeScene, true, false, true);
@@ -10029,7 +10029,7 @@ gdjs.copyArray(runtimeScene.getObjects("BtnSkillBg"), gdjs.BattleCode.GDBtnSkill
 
 let isConditionTrue_0 = false;
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonPressed(runtimeScene, "Left");
+isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnSkillBgObjects2Objects, runtimeScene, true, false, true);
@@ -10070,7 +10070,7 @@ gdjs.copyArray(runtimeScene.getObjects("HeroToken"), gdjs.BattleCode.GDHeroToken
 
 let isConditionTrue_0 = false;
 isConditionTrue_0 = false;
-isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonPressed(runtimeScene, "Left");
+isConditionTrue_0 = gdjs.evtTools.input.isMouseButtonReleased(runtimeScene, "Left");
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
 isConditionTrue_0 = gdjs.evtTools.input.cursorOnObject(gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnBuffBgObjects2Objects, runtimeScene, true, false, true);
@@ -15975,8 +15975,8 @@ gdjs.BattleCode.userFunc0x282e1d0(runtimeScene);
   const swap = (name, base) => {
     for (const o of runtimeScene.getObjects(name)) {
       let st = 'Normal';
-      if (px !== null && px >= o.getAABBLeft() && px <= o.getAABBRight() && py >= o.getAABBTop() && py <= o.getAABBBottom()) st = down ? 'Pressed' : 'Hover';
-      try { o.setTexture(base + st + '.png', runtimeScene); } catch (e) {}
+      if (px !== null && globalThis.VaultarisExportUi.overButton(o, runtimeScene, px, py)) st = down ? 'Pressed' : 'Hover';
+      globalThis.VaultarisExportUi.buttonTexture(o, base + st + '.png', runtimeScene);
     }
   };
   swap('long_button', 'assets/Buttons_batch2/Button_Long_');
@@ -23745,7 +23745,7 @@ gdjs.BattleCode.userFunc0x5c9add8 = function GDJSInlineCode(runtimeScene) {
   try { px = im.getMouseX(); py = im.getMouseY(); down = im.isMouseButtonPressed(LEFT); } catch (e) {}
   const tids = (im.getAllTouchIdentifiers() || []).filter((t) => t !== 1);
   if (tids.length > 0) { try { px = im.getTouchX(tids[0]); py = im.getTouchY(tids[0]); down = true; } catch (e) {} }
-  const overRect = (o) => px !== null && px >= o.getAABBLeft() && px <= o.getAABBRight() && py >= o.getAABBTop() && py <= o.getAABBBottom();
+  const overRect = (o) => px !== null && globalThis.VaultarisExportUi.overButton(o, runtimeScene, px, py);
   let overCenter = false;
   for (const o of objs('BtnCenter')) { if (overRect(o)) { overCenter = true; break; } }
   const UI_BLOCK = ['BtnSettingsCombat', 'CbtSettingsBg', 'BtnConfirmMove', 'BtnMeleeBg', 'BtnRangedBg', 'BtnSkillBg', 'BtnBuffBg', 'BtnZoomIn', 'BtnZoomOut', 'BtnAlmanacCombat', 'CbtAlmanacBg', 'BtnMelee', 'BtnRanged', 'BtnSkill', 'BtnBuff', 'BtnBossNext', 'BtnBossStay', 'BtnDiedMenu', 'BtnDiedRestart', 'BtnCombatSettingsHome', 'BtnCombatSettingsMenu', 'BtnCombatSettingsClose', 'BtnCombatResetTut', 'BtnCombatResetConfirm', 'BtnCombatResetCancel', 'TutNextHit', 'TutSkipBg', 'long_button', 'short_button', 'BtnCenter'];
