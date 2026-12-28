@@ -11,6 +11,10 @@ http://127.0.0.1:8080. Press Ctrl+C to stop the server.
 Node.js is required. You can also deploy this branch with GitHub Pages to
 test the hosted export.
 
+On Windows, you can instead run `powershell -ExecutionPolicy Bypass -File .\serve.ps1`
+from this folder. This uses the built-in PowerShell TCP server and does not
+require Node.js or administrator access.
+
 ## Changes
 
 - Migrated selected dialog, status and Almanac panel definitions to the
