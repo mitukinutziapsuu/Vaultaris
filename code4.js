@@ -28604,3 +28604,5 @@ return;
 }
 
 gdjs['BattleCode'] = gdjs.BattleCode;
+
+;(()=>{const original=gdjs.BattleCode.func;gdjs.BattleCode.func=function(scene){original.call(this,scene);globalThis.VaultarisExportUi.battle(scene);};})();

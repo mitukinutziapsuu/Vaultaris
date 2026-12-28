@@ -143,6 +143,7 @@
 	<script src="data.js" crossorigin="anonymous"></script>
 
 
+<script src="vaultaris-export-ui.js"></script>
 </head>
 <body>
 
@@ -160,6 +161,7 @@
 
         //Initialization
         var game = new gdjs.RuntimeGame(gdjs.projectData, gdjs.runtimeGameOptions);
+        if (new URLSearchParams(location.search).has('test')) window.__vaultarisGame = game;
 
         //Create a renderer
         game.getRenderer().createStandardCanvas(document.body);
