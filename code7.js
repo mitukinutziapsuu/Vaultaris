@@ -3048,6 +3048,8 @@ gdjs.LevelsListCode.eventsList26(runtimeScene);} //End of subevents
 };
 
 gdjs.LevelsListCode.func = function(runtimeScene) {
+  VaultarisLevels.update(runtimeScene,1);
+  return;
 runtimeScene.getOnceTriggers().startNewFrame();
 
 gdjs.LevelsListCode.GDLevelsTitleTextObjects1.length = 0;

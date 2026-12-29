@@ -956,6 +956,8 @@ if (isConditionTrue_0) {
 };
 
 gdjs.LevelsPage2Code.func = function(runtimeScene) {
+  VaultarisLevels.update(runtimeScene,2);
+  return;
 runtimeScene.getOnceTriggers().startNewFrame();
 
 gdjs.LevelsPage2Code.GDTitleTextObjects1.length = 0;

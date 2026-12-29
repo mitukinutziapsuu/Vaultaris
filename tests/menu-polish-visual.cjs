@@ -59,7 +59,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     await shot('vaultaris-skills');
     await shot('skill-upward-preview');
     const click=async (x,y)=>{const p=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),p=s.getLayer('UI').convertInverseCoords(${x},${y}),b=document.querySelector('canvas').getBoundingClientRect();return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
-      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});await sleep(90);await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});await sleep(300);};
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});await sleep(220);if(global.debugClick)console.log('press',await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().__sm"));await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});await sleep(400);};
     async function dragSkill(a,b,shotName) {
   const point=async (x,y)=>evaluate('(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),p=s.getLayer("UI").convertInverseCoords('+x+','+y+'),r=document.querySelector("canvas").getBoundingClientRect();return {x:r.left+p[0]*r.width/__vaultarisGame.getGameResolutionWidth(),y:r.top+p[1]*r.height/__vaultarisGame.getGameResolutionHeight()};})()');
   const p=await point(...a), q=await point(...b);
@@ -84,6 +84,57 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});await sleep(350);
     };
 
+    // Equip flow uses the permanent list and requires a slot confirmation.
+    await evaluate(`(()=>{const g=__vaultarisGame.getVariables();window.__oldLearned=g.get('HeroLearnedSkills').toJSObject();
+      window.__oldSlots=['EquippedSkill1Id','EquippedSkill2Id'].map(k=>g.get(k).getAsString());
+      __vaultarisGame.__vi.learn('hero_bully','skill_hex');return true;})()`);
+    const cardPos=async name=>evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+      o=Array.from({length:8},(_,i)=>s.getObjects('CardText'+(i+1))[0]).find(o=>o&&!o.isHidden()&&o.getBehavior('Text').getText().startsWith(${JSON.stringify(name)}));
+      return o&&[o.getX()+o.getWrappingWidth()/2,o.getY()+12];})()`);
+    await sleep(500);
+    const hexCard=await cardPos('Hex');
+    if(!hexCard)throw Error('Learned Hex card missing');
+    global.debugClick=true; await click(...hexCard); global.debugClick=false;
+    await shot('skill-card-click');
+    console.log('Equip selection',hexCard,await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();return [v.get('SmSelectedSkill').getAsString(),v.get('SmPanelMode').getAsString(),v.get('SmConfirm').getAsString(),s.getObjects('BtnEquip')[0].isHidden()];})()`));
+    const equipText=await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getObjects('BtnEquip')[0].getBehavior('Text').getText()");
+    if(equipText!=='Equip')throw Error('Equip action missing '+equipText);
+    await shot('learned-skill-equip');
+    await clickTarget('Equip');
+    await clickTarget('SlotAttack');
+    if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('SmEquipPending').getAsString()"))throw Error('Non-slot button unlocked');
+    await clickTarget('SlotSkill1');
+    const confirmText=await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getObjects('InfoText')[0].getBehavior('Text').getText()");
+    if(!confirmText.startsWith('Replace '))throw Error('Replace confirmation missing '+confirmText);
+    await shot('skill-replace-confirm');
+    await clickTarget('Cancel');
+    await clickTarget('Equip');
+    await clickTarget('SlotSkill2');
+    await clickTarget('Confirm');
+    const replaced=await evaluate("__vaultarisGame.getVariables().get('EquippedSkill2Id').getAsString()");
+    if(replaced!=='skill_hex')throw Error('Skill 2 replacement failed '+replaced);
+    await evaluate(`(()=>{const g=__vaultarisGame.getVariables();g.get('HeroLearnedSkills').fromJSObject(window.__oldLearned);
+      ['EquippedSkill1Id','EquippedSkill2Id'].forEach((k,i)=>g.get(k).setString(window.__oldSlots[i]));return true;})()`);
+
+    await go('LevelsList');
+    const navClick=async i=>{const p=await evaluate(`(()=>{const b=__vaultarisGame.getSceneStack().getCurrentScene().__levelNav.buttons[${i}].button;return [b.getX()+b.getWidth()/2,b.getY()+b.getHeight()/2];})()`);await click(...p);};
+    await navClick(12);
+    if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().__levelNav.page")!==2)throw Error('Next page failed');
+    await navClick(12);
+    if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().__levelNav.page")!==3)throw Error('Third page failed');
+    await navClick(11); await navClick(11);
+    if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().__levelNav.page")!==1)throw Error('Previous page failed');
+    await navClick(10);
+    await sleep(800);
+    if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getName()")!=='CharacterMenu')throw Error('Levels Back failed');
+    await evaluate(`(()=>{const g=__vaultarisGame.getVariables();window.__oldAlm=['AlmanacUnlocked','DiscoveredBehaviors'].map(k=>g.get(k).toJSObject());
+      g.get('AlmanacUnlocked').fromJSObject(['enemy_saltfinskipper']);g.get('DiscoveredBehaviors').fromJSObject(['wd4|enemy_saltfinskipper|spot','wd4|enemy_saltfinskipper|routine']);return true;})()`);
+    await go('Almanac');
+    for(let i=0;i<30;i++){if(await evaluate("!!__vaultarisGame.getSceneStack().getCurrentScene().__vaAlmanacPortrait?.visible"))break;await sleep(500);}
+    const almanac=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();return [s.__vaAlmanacPortrait?.visible && VaultarisAlmanacArt.framesById.enemy_saltfinskipper.length,s.getObjects('DetailText')[0]?.getBehavior('Text').getText(),s.getObjects('MechanicsText')[0]?.getBehavior('Text').getText()];})()`);
+    if(almanac[0]!==12||!almanac[1]?.includes('Lane Watch')||!almanac[2]?.includes('Wilds:'))throw Error('Almanac failed '+JSON.stringify(almanac));
+    await shot('almanac-saltfin-idle');
+    await evaluate(`(()=>{const g=__vaultarisGame.getVariables();['AlmanacUnlocked','DiscoveredBehaviors'].forEach((k,i)=>g.get(k).fromJSObject(window.__oldAlm[i]));return true;})()`);
     await go('Settings');
     await shot('settings-polished');
     const settingsState=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();const b=s.__vaSettings.music;return [b.getX()+b.getWidth()/2,b.getY()+b.getHeight()/2,VaultarisAudio.enabled()];})()`);

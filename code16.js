@@ -1032,7 +1032,7 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
   hideAll('PanelListBg'); hideAll('PanelImageBg'); hideAll('PanelBehBg'); hideAll('PanelMechBg');
   hideAll('AlmListScrollBar'); hideAll('AlmBehScrollBar'); hideAll('AlmMechScrollBar');
   hideAll('AlmWildsTitle'); hideAll('AlmBattleTitle');
-  place(first('AlmBackBg'), backX, backY, backW, backH);
+  if (first('AlmBackBg')) first('AlmBackBg').hide(true);
   place(first('AlmHeaderBar'), headX, headY, headW, headH);
   place(first('AlmInsightStrip'), stripX, stripY, stripW, stripH);
   place(first('AlmPanelList'), listX, listY, listW, listH);
@@ -1040,6 +1040,9 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
   place(first('AlmPanelBeh'), behX, behY, behW, behH);
   place(first('AlmPanelMech'), mechX, mechY, mechW, mechH);
   place(first('AlmDividerImg'), profX + P, profY + profH - 6, profW - 2 * P, 14);
+  for (const b of [...objs('long_button'),...objs('short_button')]) {
+    if (b.getVariables().get('Target').getAsString()==='BtnBack') { b.setPosition(backX,backY); b.setSize(backW,backH); b.setZOrder(4); }
+  }
   const backTxt = first('BtnBack');
   if (backTxt) { if (!backTxt._almC) { backTxt._almC = true; try { backTxt.setTextAlignment('center'); } catch (e) {} } wrapW(backTxt, backW - 16); setText(backTxt, '< Back'); let bgh = 21; try { const bb = backTxt.getRendererObject().getLocalBounds(); if (bb && bb.height > 0) bgh = bb.height; } catch (e) {} place(backTxt, backX, backY + (backH - bgh) / 2, backW, bgh); }
   const titleTxt = first('TitleText');
@@ -1225,17 +1228,18 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
   if (detTxt) { if (!detTxt._almFont) { detTxt._almFont = true; try { detTxt.setCharacterSize(24); } catch (e) {} } wrapW(detTxt, behW - 2 * P - 18); setText(detTxt, st.behLines.slice(behOff, behOff + behVis).join('\n')); place(detTxt, behX + P, behVpY + LINEH / 2, behW - 2 * P - 18, behVpH); }
   const mechTxt = first('MechanicsText');
   if (mechTxt) { if (!mechTxt._almFont) { mechTxt._almFont = true; try { mechTxt.setCharacterSize(24); } catch (e) {} } wrapW(mechTxt, mechW - 2 * P - 18); setText(mechTxt, st.mechLines.slice(mechOff, mechOff + mechVis).join('\n')); place(mechTxt, mechX + P, mechVpY + LINEH / 2, mechW - 2 * P - 18, mechVpH); }
+  VaultarisAlmanacArt.hide(runtimeScene);
   for (const k in IMG) { for (const o of objs(IMG[k])) { try { o.hide(); } catch (e) {} } }
   const nameLbl = first('AlmanacImageLabel');
   if (sel >= 0) {
     const id = unlocked[sel];
     const nm = IMG[id];
-    let shown = false;
+    let shown = VaultarisAlmanacArt.draw(runtimeScene,id,profX+P,profY+P,profW-2*P,Math.max(20,profH-2*P-52));
     if (nm) {
       const arr = objs(nm);
       if (arr.length > 0) {
         const o = arr[0];
-        try { o.hide(false); } catch (e) {}
+        try { o.hide(false); if(id==='enemy_goblin')o.getBehavior('Animation').setAnimationName('Idle'); } catch (e) {}
         try { o.setZOrder(2); } catch (e) {}
         try { const an2 = id === 'major_warden' ? 'MW_Idle' : (/^boss_map_8e_0[1-7]$/.test(id) ? 'Warden_Idle' : ''); if (an2) { const bh2 = o.getBehavior('Animation'); if (bh2.getAnimationName() !== an2) bh2.setAnimationName(an2); } } catch (eA2) {}
         const iw = (o.getWidth() || 32) / (o.getScaleX() || 1), ih = (o.getHeight() || 32) / (o.getScaleY() || 1);
@@ -1244,7 +1248,7 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
         try { o.setScale(sc2); } catch (e) {}
         const nw = iw * sc2, nh = ih * sc2;
         place(o, profX + (profW - nw) / 2, profY + P + (maxH - nh) / 2);
-        shown = true;
+        shown = !o.isHidden();
       }
     }
     if (nameLbl) { if (!nameLbl._almC) { nameLbl._almC = true; try { nameLbl.setTextAlignment('center'); } catch (e) {} } wrapW(nameLbl, profW - 2 * P); setText(nameLbl, rowLabel(entries[sel]) + (shown ? '' : '\n(no image available)') + '\n' + victoryLabel(entries[sel])); place(nameLbl, profX + P, wide ? profY + profH - 88 : profY + P + Math.max(20, profH - 2 * P - 52) + 12, profW - 2 * P, 72); }
