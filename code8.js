@@ -929,9 +929,9 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
       if (overUI) break;
     }
   }
-  const ENEMY_NAMES = ['EnemyGoblin', 'EnemySporeling', 'EnemyBird', 'EnemyBear', 'EnemyBrambleback', 'EnemyTrapper', 'EnemySovereign', 'EnemyMireledger', 'EnemyHushmoth', 'EnemyGallowskite', 'EnemyGrudgedoor', 'EnemyBristlebox', 'EnemySoggyoracle', 'EnemyChandelier', 'EnemyVerdict', 'EnemyUsher'];
-  const PROP_NAMES = ['TreeTile', 'RockTile', 'BushGreenCrop', 'TreeGreenCrop'];
-  const propKindOf = (n) => (n === 'RockTile' ? 'rock' : (n === 'BushGreenCrop' ? 'bush' : 'tree'));
+  const ENEMY_NAMES = ['EnemyGoblin', 'EnemySporeling', 'EnemyBird', 'EnemyBear', 'EnemyBrambleback', 'EnemyTrapper', 'EnemySovereign', 'EnemyMireledger', 'EnemyHushmoth', 'EnemyGallowskite', 'EnemyGrudgedoor', 'EnemyBristlebox', 'EnemySoggyoracle', 'EnemyChandelier', 'EnemyVerdict', 'EnemyUsher', 'EnemyHusk', 'EnemyBatch4'];
+  const PROP_NAMES = ['TreeTile', 'RockTile', 'BushGreenCrop', 'TreeGreenCrop', 'WdProp'];
+  const propKindOf = (n) => (n === 'WdProp' ? 'harbor' : n === 'RockTile' ? 'rock' : (n === 'BushGreenCrop' ? 'bush' : 'tree'));
   const cellOf = (o) => {
     let gx = -1, gy = -1;
     try { if (o.hasVariable('GX')) gx = Math.round(o.getVariables().get('GX').getAsNumber()); } catch (e) {}
@@ -985,16 +985,47 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
         }
         return false;
       };
-      if (cgx >= 0 && cgy >= 0 && !cellHas('WallTile', cgx, cgy) && !cellHas('BridgeTile', cgx, cgy)) {
-        if (cellHas('DirtTile', cgx, cgy)) { tileKind = 'dirt'; tileGX = cgx; tileGY = cgy; }
-        else if (cellHas('WaterTile', cgx, cgy)) { tileKind = 'water'; tileGX = cgx; tileGY = cgy; }
-        else if (cellHas('GrassTile', cgx, cgy) || cellHas('GrassDarkTile', cgx, cgy)) { tileKind = 'grass'; tileGX = cgx; tileGY = cgy; }
+      if (cgx >= 0 && cgy >= 0) {
+        const mapId = sv.get('AdvLoadedMapId').getAsString();
+        const deck = mapId === 'level_11_tutorial' || mapId.startsWith('waterdeck_');
+        let kind = '';
+        if (deck) {
+          for (const o of objs('WdTile')) {
+            if (Math.abs(o.getX()-cgx*TS)>2 || Math.abs(o.getY()-cgy*TS)>2) continue;
+            let anim = '';
+            try { anim = o.getBehavior('Animation').getAnimationName(); } catch (_) {}
+            if (/debris|flotsam|wreck/i.test(anim)) kind = 'debris';
+            else if (anim.includes('Water')) kind = 'water';
+            else if (anim.includes('Dock_Oak') || anim.includes('Dock_Wet')) kind = 'deck';
+            else if (anim.includes('Shore')) kind = 'shore';
+            else kind = 'stone';
+            break;
+          }
+          if (kind === 'water') {
+            for (const o of objs('WdProp')) {
+              if (Math.abs(o.getX()-cgx*TS)<2 && Math.abs(o.getY()-cgy*TS)<2) { kind = 'debris'; break; }
+            }
+          }
+        }
+        if (!kind && cellHas('BridgeTile', cgx, cgy)) kind = 'deck';
+        if (!kind && cellHas('WallTile', cgx, cgy)) kind = 'wall';
+        if (!kind && cellHas('DirtTile', cgx, cgy)) kind = 'dirt';
+        if (!kind && cellHas('WaterTile', cgx, cgy)) kind = 'water';
+        if (!kind && (cellHas('GrassTile', cgx, cgy) || cellHas('GrassDarkTile', cgx, cgy))) kind = deck ? 'deck' : 'grass';
+        if (kind) { tileKind = kind; tileGX = cgx; tileGY = cgy; }
       }
     }
   }
+  // The popup is itself clickable, even when it covers another tile.
+  const overPopup = !!(floater && !(floater.isHidden && floater.isHidden()) && px !== null &&
+    globalThis.VaultarisExportUi.overButton(floater, runtimeScene, px, py));
+  if (overPopup) {
+    overEnemy = ''; overProp = ''; overPlayer = false; tileKind = '';
+    if (justPressed && st.lastInspectKind === 'enemy') st.lockKey = st.lastInspectKey;
+  }
   const hoverKey = isTouch ? '' : overEnemy;
   let clickConsumed = false;
-  if (inspectable && !overUI && justPressed) {
+  if (inspectable && !overUI && !overPopup && justPressed) {
     if (overEnemy !== '') {
       if (st.lockKey === overEnemy) st.lockKey = ''; else st.lockKey = overEnemy;
       st.click = null;
@@ -1029,6 +1060,8 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
     else if (hoverKey !== '') { activeKey = hoverKey; activeKind = 'enemy'; }
     else if (st.click) { activeKey = st.click.key; activeKind = st.click.kind; }
   }
+  if (overPopup && st.lastInspectKey) { activeKey = st.lastInspectKey; activeKind = st.lastInspectKind; }
+  if (activeKey && !overPopup) { st.lastInspectKey = activeKey; st.lastInspectKind = activeKind; }
   sv.get('InspHoverKey').setString(hoverKey);
   sv.get('InspLockKey').setString(st.lockKey);
   let title = '';
@@ -1071,6 +1104,11 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
             }
           } catch (e) {}
         }
+        const newPool = VaultarisInspectText.enemy(eid);
+        if (newPool.length) {
+          if (st.lines[activeKey] === undefined) st.lines[activeKey] = Math.floor(Math.random() * newPool.length);
+          line = newPool[st.lines[activeKey] % newPool.length];
+        }
         frameColor = reg ? '255;70;70' : '';
         frameGX = act.gx;
         frameGY = act.gy;
@@ -1080,7 +1118,13 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
       const p = props.find((q) => q.key === activeKey);
       if (p) {
         ok = true;
-        title = p.kind === 'rock' ? 'Rock' : (p.kind === 'bush' ? 'Bush' : 'Tree');
+        title = p.kind === 'harbor' ? 'Harbor Prop' : p.kind === 'rock' ? 'Rock' : (p.kind === 'bush' ? 'Bush' : 'Tree');
+        if (p.kind === 'harbor') {
+          try {
+            const anim = p.o.getBehavior('Animation').getAnimationName();
+            title = anim.replace(/^(Props_96_|Landmarks_288_)/, '').replace(/_/g, ' ');
+          } catch (_) {}
+        }
         try {
           const pool = gv.get('InspectDescriptions').getChild('Props');
           if (pool && pool.hasChild(p.kind)) {
@@ -1092,6 +1136,9 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
             }
           }
         } catch (e) {}
+        const propLines = VaultarisInspectText.prop(p.kind);
+        if (st.lines[activeKey] === undefined) st.lines[activeKey] = Math.floor(Math.random() * propLines.length);
+        line = propLines[st.lines[activeKey] % propLines.length];
         frameColor = '255;255;255';
         frameGX = p.gx;
         frameGY = p.gy;
@@ -1100,7 +1147,7 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
       const c = st.click;
       if (c) {
         ok = true;
-        title = c.tileKind === 'dirt' ? 'Dirt' : (c.tileKind === 'water' ? 'Water' : 'Grass');
+        title = ({dirt:'Dirt', water:'Seawater', debris:'Drifting Debris', grass:'Grass', deck:'Deck Floor', shore:'Shore', stone:'Quay Stone', wall:'Wall'})[c.tileKind] || 'Tile';
         try {
           const pool = gv.get('InspectDescriptions').getChild('Tiles');
           if (pool && pool.hasChild(c.tileKind)) {
@@ -1112,6 +1159,11 @@ gdjs.AdventureCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
             }
           }
         } catch (e) {}
+        const tileLines = VaultarisInspectText.tile(c.tileKind);
+        if (tileLines.length) {
+          if (st.lines[activeKey] === undefined) st.lines[activeKey] = Math.floor(Math.random() * tileLines.length);
+          line = tileLines[st.lines[activeKey] % tileLines.length];
+        }
         frameColor = '170;170;170';
         frameGX = c.gx;
         frameGY = c.gy;
@@ -3026,7 +3078,7 @@ if (isConditionTrue_0) {
   } else {
     v.get('EncounterFired').setBoolean(true);
   }
-  gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 30);
+  gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 30);
   sv.get('AdvCombatActive').setBoolean(true);
   if (!isMulti) sv.get('AdvEncounterPending').setBoolean(true);
   // PRE-8I FIX 1 — capture the visible Adventure viewport (base layer only, UI hidden) for the combat background.
@@ -3427,33 +3479,8 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
     sv.get('AdvZoomFromRestore').setNumber(gv.get('SnapZoom').getAsNumber());
   } else if (result === 'defeat' || result === 'restart') {
     // PART 8J - defeat/restart return: respawn at the map's activated checkpoint (fallback: map start).
-    const mapIdD = sv.get('AdvLoadedMapId').getAsString();
-    let rx = -1, ry = -1;
-    const cr = gv.get('CheckpointRespawn').getAsString();
-    if (cr.indexOf(mapIdD + '|') === 0) {
-      const partsD = cr.split('|');
-      rx = Math.round(Number(partsD[1]));
-      ry = Math.round(Number(partsD[2]));
-    }
-    if (rx < 0 || ry < 0) {
-      // Fallback: the most recently activated checkpoint of this map (e.g. after a fresh boot).
-      try {
-        const caD = gv.get('CheckpointActivated');
-        for (let i = 0; i < caD.getChildrenCount(); i++) {
-          const kD = caD.getChildAt(i).getAsString();
-          if (kD.indexOf(mapIdD + '|') === 0) {
-            const pD = kD.split('|');
-            rx = Math.round(Number(pD[1]));
-            ry = Math.round(Number(pD[2]));
-          }
-        }
-      } catch (eCF) {}
-    }
+    const [rx, ry] = VaultarisAdventureUi.respawnCell(sv, gv);
     const TSd = Math.round(sv.get('AdvTile').getAsNumber()) || 96;
-    if (rx < 0 || ry < 0) {
-      rx = Math.round(sv.get('AdvGX').getAsNumber());
-      ry = Math.round(sv.get('AdvGY').getAsNumber());
-    }
     sv.get('AdvGX').setNumber(rx);
     sv.get('AdvGY').setNumber(ry);
     sv.get('AdvToX').setNumber(rx * TSd);
@@ -3475,7 +3502,7 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
         const sgy = Math.round(gv.get('SnapEnemyGY').getAsNumber());
         for (const so of runtimeScene.getObjects(son2)) {
           const sov = so.getVariables();
-          if (Math.round(sov.get('GX').getAsNumber()) === sgx && Math.round(sov.get('GY').getAsNumber()) === sgy) {
+          if (sov.get('EnemyId').getAsString() === seid2 && Math.round(sov.get('GX').getAsNumber()) === sgx && Math.round(sov.get('GY').getAsNumber()) === sgy) {
             sov.get('EncounterFired').setBoolean(false);
             sov.get('MoveCount').setNumber(0);
             sov.get('Detected').setBoolean(false);
@@ -3485,7 +3512,7 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
       }
     } catch (eSR) {}
     // Grace period so the respawn never triggers an instant encounter.
-    try { gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 3); } catch (eCD) {}
+    try { gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 3); } catch (eCD) {}
   }
   try {
     const gi = gv.get('SnapGroupInfo').getAsString();
@@ -3509,7 +3536,7 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
           }
         }
       });
-      gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 4);
+      gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 4);
       gv.get('SnapGroupInfo').setString('');
     }
   } catch (eG) {}
@@ -4382,11 +4409,13 @@ gdjs.AdventureCode.eventsList15(runtimeScene);} //End of subevents
     const prevG = Math.round(sv.get('AdvPrevGX').getAsNumber());
     const prevH = Math.round(sv.get('AdvPrevGY').getAsNumber());
     const entered = prevG >= 0 && (prevG !== pgx || prevH !== pgy);
-    if (cx === pgx && cy === pgy && !was && entered && !sv.get('AdvCombatActive').getAsBoolean()) {
-      ca.pushValue(ck);
+    if (cx === pgx && cy === pgy && entered && !sv.get('AdvCombatActive').getAsBoolean()) {
       gv.get('CheckpointRespawn').setString(ck);
-      was = true;
-      try { runtimeScene.getObjects('AdvInfoText')[0].getBehavior('Text').setText('Checkpoint reached!'); } catch (eT) {}
+      if (!was) {
+        ca.pushValue(ck);
+        was = true;
+        try { runtimeScene.getObjects('AdvInfoText')[0].getBehavior('Text').setText('Checkpoint reached!'); } catch (eT) {}
+      }
     }
     // Visual state: activated checkpoints fully opaque, dormant ones dimmed.
     try { cp.setOpacity(was ? 255 : 150); } catch (eO) {}
@@ -7179,32 +7208,8 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
     } catch (eCam) {}
     sv.get('AdvZoomFromRestore').setNumber(gv.get('SnapZoom').getAsNumber());
   } else if (result === 'defeat' || result === 'restart' || result === 'checkpoint') {
-    const mapIdD = sv.get('AdvLoadedMapId').getAsString();
-    let rx = -1, ry = -1;
-    const cr = gv.get('CheckpointRespawn').getAsString();
-    if (cr.indexOf(mapIdD + '|') === 0) {
-      const partsD = cr.split('|');
-      rx = Math.round(Number(partsD[1]));
-      ry = Math.round(Number(partsD[2]));
-    }
-    if (rx < 0 || ry < 0) {
-      try {
-        const caD = gv.get('CheckpointActivated');
-        for (let i = 0; i < caD.getChildrenCount(); i++) {
-          const kD = caD.getChildAt(i).getAsString();
-          if (kD.indexOf(mapIdD + '|') === 0) {
-            const pD = kD.split('|');
-            rx = Math.round(Number(pD[1]));
-            ry = Math.round(Number(pD[2]));
-          }
-        }
-      } catch (eCF) {}
-    }
+    const [rx, ry] = VaultarisAdventureUi.respawnCell(sv, gv);
     const TSd = Math.round(sv.get('AdvTile').getAsNumber()) || 96;
-    if (rx < 0 || ry < 0) {
-      rx = Math.round(sv.get('AdvGX').getAsNumber());
-      ry = Math.round(sv.get('AdvGY').getAsNumber());
-    }
     sv.get('AdvGX').setNumber(rx);
     sv.get('AdvGY').setNumber(ry);
     sv.get('AdvToX').setNumber(rx * TSd);
@@ -7217,10 +7222,10 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
       try { hd.pauseAnimation(); } catch (eAE) {}
     }
     resetEnemy();
-    try { gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 3); } catch (eCD) {}
+    try { gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 3); } catch (eCD) {}
   } else if (result === '') {
     resetEnemy();
-    try { gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 3); } catch (eCD2) {}
+    try { gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 3); } catch (eCD2) {}
   }
   try {
     const gi = gv.get('SnapGroupInfo').getAsString();
@@ -7241,7 +7246,7 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
           }
         }
       });
-      gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 4);
+      gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 4);
       gv.get('SnapGroupInfo').setString('');
     }
   } catch (eG) {}
@@ -7825,6 +7830,9 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
   const justPressed = pressed && !st.wasPressed;
   const keyE = (() => { try { return im.wasKeyJustPressed(69); } catch (e) { return false; } })();
   const keyAdvance = (() => { try { return im.wasKeyJustPressed(32) || im.wasKeyJustPressed(13) || im.wasKeyJustPressed(69); } catch (e) { return false; } })();
+  VaultarisAdventureUi.bind(runtimeScene);
+  const uiClick = runtimeScene.__npcUiClick; runtimeScene.__npcUiClick = '';
+  runtimeScene.__npcUiRects = {};
   const dlgOpen = sv.get('NpcDialogueOpen').getAsBoolean();
   const panel = first('NpcPanelBg'), portrait = first('NpcPortrait'), nameT = first('NpcNameText'), bodyT = first('NpcBodyText'), nextBg = first('NpcNextBg'), nextT = first('NpcNextText'), promptT = first('NpcPromptText');
   const setText = (o, s) => { if (!o) return; try { const b = o.getBehavior('Text'); if (b.getText() !== s) b.setText(s); } catch (e) {} };
@@ -7863,9 +7871,10 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     show(promptT, true); setText(promptT, 'Talk');
     try {
       promptT.setFontName('4ed887fa224fadf24f2c8d74bd2c51a675c8400c8f026df79858008de8b134b5_TinyRPG-FineFantasyStrategies.ttf');
-      promptT.setCharacterSize(28); promptT.setTextAlignment('center'); promptT.setColor('255;218;135');
-      promptT.setPosition(x,y + 14); promptT.setWidth(bw); promptT.setZOrder(76);
+      promptT.setColor('255;218;135'); promptT.setZOrder(76);
     } catch (e) {}
+    VaultarisAdventureUi.centerText(promptT, 'Talk', x,y,bw,bh,28);
+    runtimeScene.__npcUiRects.talk = talkRect;
   } else { show(talkPanel,false); show(promptT,false); }
   const openDialogue = (npc) => {
     const p = progress();
@@ -7890,8 +7899,8 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     st.lines = null;
     st.rearm = true;
   };
-  if (!dlgOpen && nearest && !st.rearm && (keyE || justPressed)) {
-    let ok = keyE;
+  if (!dlgOpen && nearest && !st.rearm && (keyE || justPressed || uiClick === 'talk')) {
+    let ok = keyE || uiClick === 'talk';
     if (!ok && justPressed && px !== null) {
       const u = ui.convertCoords(px, py);
       const inPrompt = talkRect && u[0] >= talkRect.x && u[0] <= talkRect.x + talkRect.w &&
@@ -7929,15 +7938,14 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     const nbW = wide ? 220 : 160, nbH = wide ? 56 : 40;
     const nbX = px0 + pw - nbW - 10, nbY = py0 + ph - nbH - 10;
     if (nextBg) { nextBg.setPosition(nbX, nbY); size(nextBg,nbW,nbH); nextBg.setZOrder(83); }
-    if (nextT) { nextT.setPosition(nbX + 8, nbY + 8); try { nextT.setWidth(nbW - 16); nextT.setCharacterSize(wide ? 26 : 20); } catch (e) {} setText(nextT, idx >= lines.length - 1 ? 'Close' : 'Next'); nextT.setZOrder(84); }
+    if (nextT) {
+      nextT.setZOrder(84);
+      VaultarisAdventureUi.centerText(nextT, idx >= lines.length - 1 ? 'Close' : 'Next', nbX, nbY, nbW, nbH, wide ? 26 : 20);
+    }
+    runtimeScene.__npcUiRects.next = {x:nbX,y:nbY,w:nbW,h:nbH};
     st.nextRect = { x: nbX, y: nbY, w: nbW, h: nbH };
-    if (!st.rearm && (keyAdvance || justPressed)) {
-      let ok = keyAdvance;
-      if (!ok && justPressed && px !== null && st.nextRect) {
-        const u = ui.convertCoords(px, py);
-        ok = u[0] >= st.nextRect.x && u[0] <= st.nextRect.x + st.nextRect.w &&
-          u[1] >= st.nextRect.y && u[1] <= st.nextRect.y + st.nextRect.h;
-      }
+    if (!st.rearm && (keyAdvance || uiClick === 'next')) {
+      let ok = keyAdvance || uiClick === 'next';
       if (ok) {
         if (idx >= lines.length - 1) closeDialogue();
         else { sv.get('NpcLineIndex').setNumber(idx + 1); st.rearm = true; }
@@ -8207,7 +8215,7 @@ gdjs.AdventureCode.userFunc0x3503b48 = function GDJSInlineCode(runtimeScene, obj
       gv.get('EncounterActive').setBoolean(true);
       gv.get('EncounterResult').setString('');
       v.get('EncounterFired').setBoolean(true);
-      gv.get('S5CooldownUntil').setNumber(runtimeScene.getTimeManager().getTimeFromStart() / 1000 + 30);
+      gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 30);
       sv.get('AdvCombatActive').setBoolean(true);
       sv.get('AdvEncounterPending').setBoolean(true);
       break;

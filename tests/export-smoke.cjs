@@ -412,6 +412,51 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('NpcDialogueOpen').getAsBoolean()"))
       throw Error('Talk popup did not open dialogue');
     console.log('Level 11 Talk popup pointer check passed');
+    if (process.env.VA_NPC_SCREENSHOT) {
+      const shot = await send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(process.env.VA_NPC_SCREENSHOT, Buffer.from(shot.data,'base64'));
+    }
+    // Click the visible Next/Close panel, including the last line.
+    let dialogueClicks = 0;
+    for (; dialogueClicks < 12; dialogueClicks++) {
+      const next = await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+        if (!s.getVariables().get('NpcDialogueOpen').getAsBoolean()) return null;
+        const r=s.__npcUiRects.next;
+        if(!r) throw Error('No dialogue button rectangle');
+        const p=s.getLayer('UI').convertInverseCoords(r.x+r.w/2,r.y+r.h/2);
+        const b=document.querySelector('canvas').getBoundingClientRect();
+        return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+          y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
+      if (!next) break;
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...next});
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...next});
+      await sleep(100);
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...next});
+      await sleep(300);
+    }
+    if (dialogueClicks < 1 || dialogueClicks >= 12) throw Error('Next/Close did not finish dialogue');
+    console.log('NPC Next/Close pointer checks passed', dialogueClicks);
+    const inspectPoint = await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+      h=s.getObjects('Adventurer')[0],o=s.createObject('EnemyBatch4'),v=o.getVariables();
+      v.get('EnemyId').setString('enemy_saltfinskipper');v.get('GX').setNumber(8);v.get('GY').setNumber(8);
+      v.get('EncounterFired').setBoolean(true);
+      o.setPosition(h.getX()+h.getWidth()/2-24,h.getY()+h.getHeight()/2-24);o.setWidth(48);o.setHeight(48);
+      s.__inspectProbe=o;
+      const p=s.getLayer('').convertInverseCoords(o.getX()+24,o.getY()+24);
+      const b=document.querySelector('canvas').getBoundingClientRect();
+      return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+        y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...inspectPoint});
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...inspectPoint});
+    await sleep(100);
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...inspectPoint});
+    await sleep(300);
+    const inspected=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
+      const r=[v.get('InspKind').getAsString(),v.get('InspDesc').getAsString()];
+      s.__inspectProbe.deleteFromScene(s);return [...r,VaultarisInspectText.enemy('enemy_saltfinskipper').includes(r[1])];})()`);
+    if(inspected[0]!=='enemy' || !inspected[2])
+      throw Error('Water Deck enemy inspection failed '+JSON.stringify(inspected));
+    console.log('Water Deck enemy inspection pointer check passed');
     await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables(),g=__vaultarisGame.getVariables();
       v.get('NpcDialogueOpen').setBoolean(false);
       const make=(x,y)=>{const o=s.createObject('EnemyBatch4'),q=o.getVariables();
@@ -428,6 +473,21 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(removal.some(p=>p[0]===8 && p[1]===8) || !removal.some(p=>p[0]===9 && p[1]===8))
       throw Error('Victory removed the wrong Water Deck instance '+JSON.stringify(removal));
     console.log('Water Deck victory instance removal passed');
+    const respawn = await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+      v=s.getVariables(),g=__vaultarisGame.getVariables(),id=v.get('AdvLoadedMapId').getAsString();
+      const o=s.createObject('EnemyBatch4'),e=o.getVariables();
+      e.get('EnemyId').setString('enemy_saltfinskipper');e.get('GX').setNumber(8);e.get('GY').setNumber(8);
+      e.get('EncounterFired').setBoolean(true);e.get('Detected').setBoolean(true);
+      g.get('CheckpointRespawn').setString(id+'|3|4');
+      g.get('SnapEnemyId').setString('enemy_saltfinskipper');g.get('SnapEnemyGX').setNumber(8);g.get('SnapEnemyGY').setNumber(8);
+      g.get('EncounterResult').setString('defeat');v.get('AdvGX').setNumber(9);v.get('AdvGY').setNumber(9);
+      gdjs.AdventureCode.userFunc0x280d168(s);
+      const result=[v.get('AdvGX').getAsNumber(),v.get('AdvGY').getAsNumber(),e.get('EncounterFired').getAsBoolean(),
+        e.get('Detected').getAsBoolean(),e.get('State').getAsString()];
+      o.deleteFromScene(s);return result;})()`);
+    if (JSON.stringify(respawn)!==JSON.stringify([3,4,false,false,'Neutral']))
+      throw Error('Checkpoint defeat return failed '+JSON.stringify(respawn));
+    console.log('Checkpoint defeat and enemy reset passed');
     await evaluate(`(()=>{const g=__vaultarisGame.getVariables();
       g.get('AlmanacUnlocked').fromJSObject(['enemy_saltfinskipper']);
       g.get('DiscoveredBehaviors').fromJSObject(['wd4|enemy_saltfinskipper|spot']);
