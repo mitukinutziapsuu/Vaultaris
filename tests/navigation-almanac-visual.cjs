@@ -106,6 +106,17 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     console.log('Portrait diagnostic',await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),p=s.__vaAlmanacPortrait,b=p?.getBounds(),u=s.getLayer('UI').getRendererObject(),o=s.getObjects('ImgGoblin')[0],r=o?.getRendererObject()?.getBounds();return {b:b&&[b.x,b.y,b.width,b.height],pos:p&&[p.x,p.y,p.visible,p.renderable,p.texture.width,p.texture.height],parent:p?.parent===u,children:u.children.length,gob:o?.isHidden(),r:r&&[r.x,r.y,r.width,r.height]};})()`));
     await shot('almanac-saltfin-idle');
     await evaluate(`(()=>{const g=__vaultarisGame.getVariables();['AlmanacUnlocked','DiscoveredBehaviors'].forEach((k,i)=>g.get(k).fromJSObject(window.__oldAlm[i]));return true;})()`);
-    console.log('Navigation and Almanac visual checks passed',errors);
+    await go('LevelsPage2');
+    const pageState=()=>evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),b=s.__levelNav.buttons[13];return [s.__levelNav.page,b.label.getBehavior('Text').getText(),b.button.getOpacity()];})()`);
+    let cs=await pageState();
+    if(cs[0]!==2||cs[1]!=='Continue Adventure'||cs[2]!==90)throw Error('Continue initial state '+JSON.stringify(cs));
+    await evaluate(`(()=>{const p=__vaultarisGame.getVariables().get('LevelProgression');p.getChildAt(10).getChild('IsUnlocked').setBoolean(true);return true;})()`);
+    await navClick(0); cs=await pageState();
+    if(cs[2]!==255)throw Error('Continue not enabled after selecting level 11');
+    await shot('levels-eleven-continue');
+    await navClick(13);await sleep(1000);
+    let entered;for(let i=0;i<90;i++){entered=await evaluate(`[__vaultarisGame.getSceneStack().getCurrentScene()?.getName()||'',__vaultarisGame.getVariables().get('CurrentLevelId').getAsString()]`);if(entered[0]==='Adventure')break;await sleep(1000);}
+    if(entered[0]!=='Adventure'||entered[1]!=='level_11')throw Error('Continue failed '+JSON.stringify(entered));
+    console.log('Navigation, Continue Adventure and Almanac visual checks passed',errors);
   } finally {socket?.close();browser.kill();server.close();}
 })();
