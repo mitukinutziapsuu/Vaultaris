@@ -34,12 +34,12 @@ globalThis.VaultarisLevels = {
     const listW=Math.min(560,Math.max(160,W*.52)), sideW=Math.min(220,Math.max(80,(W-listW-48)/2-12));
     const x=L+(W-listW)/2, gap=8, top=T+100, rowH=Math.max(20,Math.min(64,(H-198-9*gap)/10));
     const hits=[];
-    const place=(i,tag,txt,xx,yy,w,h,enabled=true)=>{
+    const place=(i,tag,txt,xx,yy,w,h,enabled=true,disabledOpacity=90)=>{
       const {button,label}=state.buttons[i];
-      button.hide(false);button.setPosition(xx,yy);button.setSize(w,h);button.setOpacity(enabled?255:90);
+      button.hide(false);button.setPosition(xx,yy);button.setSize(w,h);button.setOpacity(enabled?255:disabledOpacity);
       VaultarisExportUi.buttonTexture(button,'assets/Buttons_batch2/Button_Long_Normal.png',scene);
       label.hide(false);label.setPosition(xx,yy+Math.max(2,(h-30)/2));label.setWrapping(true);label.setWrappingWidth(w);
-      label.setTextAlignment('center');label.setCharacterSize(Math.min(30,h*.65));label.setOpacity(enabled?255:100);
+      label.setTextAlignment('center');label.setCharacterSize(Math.min(30,h*.65));label.setOpacity(enabled?255:(disabledOpacity===90?100:disabledOpacity));
       label.getBehavior('Text').setText(txt);label.setZOrder(5);
       if(enabled) hits.push({tag,x:xx,y:yy,w,h});
     };
@@ -57,7 +57,7 @@ globalThis.VaultarisLevels = {
     else {state.buttons[12].button.hide(true);state.buttons[12].label.hide(true);}
     const selected=state.selected && state.selected<=progression.getChildrenCount()?progression.getChildAt(state.selected-1):null;
     const canContinue=!!selected && selected.hasChild('IsUnlocked') && selected.getChild('IsUnlocked').getAsBoolean() && state.selected<=gv.get('LevelMapOrder').getChildrenCount();
-    place(13,'continue','Continue Adventure',x,top+10*rowH+9*gap+12,listW,48,canContinue);
+    place(13,'continue','Continue Adventure',x,top+10*rowH+9*gap+12,listW,48,canContinue,51);
     const im=game.getInputManager(), touches=(im.getAllTouchIdentifiers()||[]).filter(t=>t!==1);
     let down=im.isMouseButtonPressed(0), mx=im.getMouseX(), my=im.getMouseY();
     if(touches.length){down=true;mx=im.getTouchX(touches[0]);my=im.getTouchY(touches[0]);}
