@@ -20741,7 +20741,19 @@ if (isConditionTrue_0) {
     for (const n of ['TutPanel','TutPortrait','TutNameText','TutBodyText','TutNextText']) for (const o of runtimeScene.getObjects(n)) o.setOpacity(0);
   }
   const rects = [];
-  const objRect = (name) => { const o = runtimeScene.getObjects(name)[0]; return o ? { x: o.getX(), y: o.getY(), w: o.getWidth(), h: o.getHeight() } : null; };
+  const objRect = (name) => {
+    const i=['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg'].indexOf(name);
+    if(i>=0 && runtimeScene.__vaActionRects?.[i]) return runtimeScene.__vaActionRects[i];
+    let o=runtimeScene.getObjects(name)[0];
+    for(const b of [...runtimeScene.getObjects('long_button'),...runtimeScene.getObjects('short_button')])
+      if(b.getVariables().get('Target').getAsString()===name && !b.isHidden()) {o=b;break;}
+    if(!o) return null;
+    const source=runtimeScene.getLayer(o.getLayer());
+    const a=source.convertInverseCoords(o.getX(),o.getY());
+    const b=source.convertInverseCoords(o.getX()+o.getWidth(),o.getY()+o.getHeight());
+    const p=layer.convertCoords(a[0],a[1]),q=layer.convertCoords(b[0],b[1]);
+    return {x:Math.min(p[0],q[0]),y:Math.min(p[1],q[1]),w:Math.abs(q[0]-p[0]),h:Math.abs(q[1]-p[1])};
+  };
   const baseL = runtimeScene.getLayer('');
     const toUI = (wx, wy) => { const s = baseL.convertInverseCoords(wx, wy, 0, []); return layer.convertCoords(s[0], s[1], 0, []); };
     const tileRect = (gx, gy) => { const ts = sv.get('TileSize').getAsNumber(); const ox = sv.get('OriginX').getAsNumber(), oy = sv.get('OriginY').getAsNumber(); const a = toUI(ox + gx * ts, oy + gy * ts); const b = toUI(ox + (gx + 1) * ts, oy + (gy + 1) * ts); return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) }; };
@@ -20751,7 +20763,7 @@ if (isConditionTrue_0) {
     else if (lesson === 'battle_confidence') { const r = objRect('EnergyText'); if (r) rects.push(r); }
     else if (lesson === 'battle_action') { for (const n of ['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg']) { const r = objRect(n); if (r) rects.push(r); } }
     else if (lesson === 'battle_stay_move') { const h = runtimeScene.getObjects('HeroToken')[0]; if (h) rects.push(tileRect(Math.round(h.getVariables().get('GX').getAsNumber()), Math.round(h.getVariables().get('GY').getAsNumber()))); if (sv.get('HasProposal').getAsBoolean()) rects.push(tileRect(sv.get('PropX').getAsNumber(), sv.get('PropY').getAsNumber())); }
-    else if (lesson === 'battle_commit') { const r = objRect('BtnMeleeBg'); if (r) rects.push(r); }
+    else if (lesson === 'battle_commit') { const r = objRect('BtnConfirmMove'); if (r) rects.push(r); }
     else if (lesson === 'battle_buff') { const r = objRect('BtnBuffBg'); if (r) rects.push(r); }
   }
   if (!modal && lesson === 'adv_levelprog' && sv.get('BossPopOpen').getAsBoolean() && sv.get('BossHasNext').getAsBoolean()) { let r = null; for (const b of runtimeScene.getObjects('long_button')) { try { if (b.getVariables().get('Target').getAsString() === 'BtnBossNext') { r = { x: b.getX(), y: b.getY(), w: b.getWidth(), h: b.getHeight() }; break; } } catch (e) {} } if (!r) r = objRect('BtnBossNext'); if (r) rects.push(r); }
@@ -20774,7 +20786,7 @@ if (isConditionTrue_0) {
     }
   }
   const pulse = Math.round(170 + 85 * Math.sin(runtimeScene.getElapsedTime() / 1000 * 5));
-  focuses.forEach((f, i) => { const r = rects[i]; if (!r) { f.hide(true); return; } f.setPosition(r.x - 6, r.y - 6); f.setWidth(r.w + 12); f.setHeight(r.h + 12); f.setOpacity(pulse); f.hide(false); f.setZOrder(95); });
+  VaultarisExportUi.tutorialFocus(runtimeScene,rects);
 };
 gdjs.BattleCode.userFunc0x47ed790 = function GDJSInlineCode(runtimeScene) {
 "use strict";

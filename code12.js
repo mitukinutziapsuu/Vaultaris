@@ -120,7 +120,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const setT = (n, t) => { const o = O(n); if (o) { try { o.getBehavior('Text').setText(t); } catch (e) {} } };
   const vis = (n, v) => { const o = O(n); if (o) o.hide(!v); };
   const place = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.setX(x); o.setY(y); if (w !== undefined) { try { o.setWidth(w); } catch (e) {} } if (h !== undefined) { try { o.setHeight(h); } catch (e) {} } };
-  const centerText = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.setX(x); try { o.setWidth(w); } catch (e) {} const th = o.getHeight() || 0; o.setY(y + Math.max(0, (h - th) / 2)); };
+  const centerText = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.setX(x); try { o.setWidth(w); } catch (e) {} try { const b=o.getBehavior('Text'); b.setAlignment('center'); b.setCharacterSize(Math.min(30,Math.floor(h*0.48))); } catch(e) {} const th = o.getHeight() || 0; o.setY(y + Math.max(0, (h - th) / 2)); };
   const btnByTarget = (t) => {
     for (const o of runtimeScene.getObjects('long_button')) { try { if (o.getVariables().get('Target').getAsString() === t) return o; } catch (e) {} }
     for (const o of runtimeScene.getObjects('short_button')) { try { if (o.getVariables().get('Target').getAsString() === t) return o; } catch (e) {} }
@@ -167,6 +167,10 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const skillById = (id) => skills.find(s => s.id === id) || null;
   let mode = sv.get('SmPanelMode').getAsString() || 'browser';
   let drawerOpen = sv.get('SmDrawerOpen').getAsBoolean();
+  if (!runtimeScene.__vaSmInitialized) {
+    runtimeScene.__vaSmInitialized=true;
+    if(mode==='browser') drawerOpen=true;
+  }
   let selSkill = sv.get('SmSelectedSkill').getAsString();
   let selSlot = sv.get('SmSelectedSlot').getAsString() || 'Skill 1';
   let confirm = sv.get('SmConfirm').getAsString();
@@ -186,13 +190,13 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const marketSkills = skills.filter(s => !isOwned(s.id) && s.id !== eq1 && s.id !== eq2 && (heroAvail.indexOf(s.id) >= 0 || !starterOf[s.id]));
   const listSkills = browserSkills;
   if (!selSkill || !listSkills.some(s => s.id === selSkill)) selSkill = listSkills[0] ? listSkills[0].id : (skillById(eq1) ? eq1 : '');
-  const M = Math.max(12, Math.floor((W - Math.min(W, 1000)) / 2));
+  const M = Math.max(12, Math.floor((W - Math.min(W, 1800)) / 2));
   const smallH = H < 800;
-  const hdrY = 8, hdrH = smallH ? 48 : 56;
+  const hdrY = 8, hdrH = smallH ? 48 : 72;
   const backW = 150, backX = M, backY = hdrY;
   const titleX = backX + backW + 6, titleW = W - titleX - M, titleY = hdrY, titleH = hdrH;
   const heroY = hdrY + hdrH + 6;
-  const portS = smallH ? 44 : 56;
+  const portS = smallH ? 44 : 72;
   const nameX = M + portS + 8, nameW = W - nameX - M;
   const nameY = heroY, nameH = 28;
   const subY = heroY + 28, subH = 24;
@@ -201,21 +205,21 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const narrow = W < 520;
   const chipCols = narrow ? 2 : 4;
   const chipW = Math.floor((W - 2 * M - (chipCols - 1) * chipGap) / chipCols);
-  const chipH = narrow ? 40 : 48;
+  const chipH = narrow ? 40 : (smallH ? 48 : 64);
   const chipRows = narrow ? 2 : 1;
   const chipBlockH = chipRows * chipH + (chipRows - 1) * chipGap;
   const btnY = chipY + chipBlockH + 6;
   const btnW = Math.floor((W - 2 * M - 6) / 2);
-  const btnH = smallH ? 42 : 48;
+  const btnH = smallH ? 42 : 60;
   const detailY = btnY + btnH + 6;
-  const handleH = 44;
+  const handleH = 56;
   const attackCompact = (mode === 'attack' && smallH);
   const cols = W >= 900 ? 5 : (W >= 520 ? 4 : 2);
   const cardGap = 8;
-  const cardH = 96;
+  const cardH = smallH ? 96 : 120;
   const rowsNow = Math.ceil(listSkills.length / cols);
   const contentHNow = rowsNow > 0 ? rowsNow * (cardH + cardGap) - cardGap : 0;
-  const detailWant = smallH ? 190 : 270;
+  const detailWant = smallH ? 190 : 340;
   let drawerTop, detailH;
   if (mode === 'attack') {
     drawerTop = attackCompact ? (detailY + 104) : (drawerOpen ? Math.round(H * (smallH ? 0.68 : 0.55)) : H - handleH - 8);
@@ -365,15 +369,14 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
         if (relId === 'Back') {
           if (confirm) confirm = '';
           else if (weaponListOpen) { weaponListOpen = false; pendingWeapon = ''; }
-          else if (mode !== 'browser') { mode = 'browser'; }
-          else if (drawerOpen) drawerOpen = false;
+          else if (mode !== 'browser') { mode = 'browser'; drawerOpen = true; }
           else sv.get('SmExit').setBoolean(true);
         } else if (relId === 'Market') { mode = 'stones'; drawerOpen = true; scrollY = 0; feedback = ''; }
         else if (relId === 'Inventory') { mode = 'inventory'; drawerOpen = true; scrollY = 0; feedback = ''; }
         else if (relId === 'AttackMgr') { mode = 'attack'; drawerOpen = true; weaponListOpen = false; pendingWeapon = ''; feedback = ''; }
-        else if (relId === 'SlotAttack') { selSlot = 'Attack'; feedback = ''; }
-        else if (relId === 'SlotSkill1') { selSlot = 'Skill 1'; feedback = ''; }
-        else if (relId === 'SlotSkill2') { selSlot = 'Skill 2'; feedback = ''; }
+        else if (relId === 'SlotAttack') { selSlot = 'Attack'; mode = 'attack'; weaponListOpen = false; feedback = ''; }
+        else if (relId === 'SlotSkill1') { selSlot = 'Skill 1'; selSkill = eq1 || selSkill; mode = 'browser'; drawerOpen = true; feedback = ''; }
+        else if (relId === 'SlotSkill2') { selSlot = 'Skill 2'; selSkill = eq2 || selSkill; mode = 'browser'; drawerOpen = true; feedback = ''; }
         else if (relId === 'SlotBuff') { selSlot = 'Buff'; feedback = ''; }
         else if (relId === 'DrawerHandle') { drawerOpen = !drawerOpen; scrollY = 0; }
         else if (relId.indexOf('Card') === 0) { const ci = parseInt(relId.slice(4), 10); if (listSkills[ci]) { selSkill = listSkills[ci].id; feedback = ''; if (selSlot !== 'Skill 1' && selSlot !== 'Skill 2') selSlot = 'Skill 1'; } }
@@ -440,8 +443,8 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     const layer = runtimeScene.getLayer('');
     const BW = layer.getCameraWidth(); const BH = layer.getCameraHeight();
     const L = layer.getCameraX() - BW / 2; const T = layer.getCameraY() - BH / 2;
-    const IW = 2720; const IH = 1536;
-    const Scale = 1.4 * Math.max(BW / IW, BH / IH);
+    const IW = 1672; const IH = 941;
+    const Scale = 1.08 * Math.max(BW / IW, BH / IH);
     const Wbg = IW * Scale; const Hbg = IH * Scale;
     let u = 0.5; let v = 0.5;
     try { u = sv.get('MenuU').getAsNumber(); v = sv.get('MenuV').getAsNumber(); } catch (e) {}
@@ -451,7 +454,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     X = Math.min(L, Math.max(L + BW - Wbg, X));
     Y = Math.min(T, Math.max(T + BH - Hbg, Y));
     for (const b of runtimeScene.getObjects('MenuBg')) { try { b.setWidth(Wbg); b.setHeight(Hbg); b.setX(X); b.setY(Y); } catch (e) {} }
-    for (const dd of runtimeScene.getObjects('MenuDim')) { try { dd.setWidth(BW); dd.setHeight(BH); dd.setX(L); dd.setY(T); dd.setOpacity(179); } catch (e) {} }
+    for (const dd of runtimeScene.getObjects('MenuDim')) { try { dd.setWidth(BW); dd.setHeight(BH); dd.setX(L); dd.setY(T); dd.setOpacity(75); } catch (e) {} }
   } catch (e) {}
   const panels = runtimeScene.getObjects('SmPanel');
   if (panels[0]) { panels[0].hide(false); panels[0].setX(M); panels[0].setY(drawerTop); try { panels[0].setWidth(W - 2 * M); panels[0].setHeight((mode !== 'attack' && drawerOpen) ? Math.min(handleH + 4 + contentHNow + 12, H - 8 - drawerTop) : (H - 8 - drawerTop)); } catch (e) {} }
@@ -661,7 +664,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   vis('PortraitHobbyist', heroId === 'hero_hobbyist');
   vis('PortraitGrimoire', heroId === 'hero_grimoire_reader');
   const sk1 = skillById(eq1), sk2 = skillById(eq2);
-  setT('SlotAttack', weapon ? S(weapon, 'Name') : 'Attack');
+  setT('SlotAttack', 'Basic Attack\n' + (weapon ? S(weapon, 'Name') : 'Unarmed'));
   setT('SlotSkill1', sk1 ? sk1.name : 'Empty');
   setT('SlotSkill2', sk2 ? sk2.name : 'Empty');
   setT('SlotBuff', buff ? S(buff, 'Name') : 'Empty');
@@ -2025,6 +2028,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     const gridPanelH = Math.max(60, prevH - tlH - 30);
     const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
     const R = {
+      back: {x:M,y:8,w:150,h:hdrH},
       listView: { x: listViewX, y: listViewY, w: listViewW, h: listViewH },
       timeline: { x: prevX + 4, y: prevY + prevH - tlH - 4, w: prevW - 8, h: tlH },
       zoomIn: { x: listX + listW - 36, y: listY + 3, w: 28, h: 22 },
@@ -2069,6 +2073,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
         }
         return;
       }
+      if (inRect(x,y,R.back)) { sv.get('SmPanelMode').setString('inventory'); sv.get('SmInvScroll').setNumber(0); st.dlg=null; return; }
       if (inRect(x, y, R.zoomIn)) { zoom = Math.min(1.8, Math.round((zoom + 0.2) * 10) / 10); sv.get('SmFusionZoom').setNumber(zoom); return; }
       if (inRect(x, y, R.zoomOut)) { zoom = Math.max(0.7, Math.round((zoom - 0.2) * 10) / 10); sv.get('SmFusionZoom').setNumber(zoom); return; }
       if (inRect(x, y, R.center)) {
@@ -2152,6 +2157,8 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     for (let gi = 1; gi < grassTiles.length; gi++) grassTiles[gi].hide(true);
     if (grassTiles[0]) grassTiles[0].hide(true);
     setT('TitleText', 'Combine Skills');
+    const back = O('BtnBack'); if(back) { back.hide(false); back.setPosition(R.back.x,R.back.y); setT('BtnBack','< Inventory'); }
+    placeBtn('Back',R.back.x,R.back.y,R.back.w,R.back.h,true);
     if (d) d.clear();
     let slot = 0;
     const cardText = (t, x, y, w, h) => {
@@ -2449,7 +2456,7 @@ gdjs.SkillManagerCode.userFunc0x3953010 = function GDJSInlineCode(runtimeScene) 
         for (const o of runtimeScene.getObjects(bn)) {
           let tg = '';
           try { tg = o.getVariables().get('Target').getAsString(); } catch (e) {}
-          if (!(dlgOpen && (tg === 'Confirm' || tg === 'Cancel'))) o.hide(true);
+          if (!(tg === 'Back' || (dlgOpen && (tg === 'Confirm' || tg === 'Cancel')))) o.hide(true);
         }
       }
     }

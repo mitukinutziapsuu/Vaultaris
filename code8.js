@@ -6162,6 +6162,13 @@ gdjs.AdventureCode.eventsList37(runtimeScene);} //End of subevents
   else if (!doneKey('shared', 'adv_explore') && !seenKey('shared', 'adv_explore')) { lesson = 'adv_explore'; key = 'shared'; }
   else { sv.get('TutStep').setNumber(0); return; }
   sv.get('TutEncounterKey').setString(key);
+  // Remember the informational card as soon as it is displayed, including
+  // when the player leaves the scene before pressing Next.
+  if (lesson === 'adv_explore') {
+    const rec = prog.getChild(key + '_' + lesson);
+    rec.getChild('Seen').setNumber(1);
+    rec.getChild('Done').setNumber(1);
+  }
   sv.get('TutLessonId').setString(lesson);
   sv.get('TutActive').setBoolean(true);
   sv.get('TutModalOpen').setBoolean(true);
@@ -7128,9 +7135,9 @@ if (isConditionTrue_0) {
     const a = toUI(gx * TS, gy * TS); const b = toUI((gx + 1) * TS, (gy + 1) * TS);
     const rx = Math.min(a[0], b[0]), ry = Math.min(a[1], b[1]), rw = Math.abs(b[0] - a[0]), rh = Math.abs(b[1] - a[1]);
     const pulse = Math.round(170 + 85 * Math.sin(runtimeScene.getElapsedTime() / 1000 * 5));
-    focuses.forEach((f, i) => { if (i === 0) { f.setPosition(rx - 6, ry - 6); f.setWidth(rw + 12); f.setHeight(rh + 12); f.setOpacity(pulse); f.hide(false); f.setZOrder(95); } else f.hide(true); });
+    VaultarisExportUi.tutorialFocus(runtimeScene,[{x:rx,y:ry,w:rw,h:rh}]);
   } else {
-    for (const f of focuses) f.hide(true);
+    VaultarisExportUi.tutorialFocus(runtimeScene,[]);
   }
 };
 gdjs.AdventureCode.eventsList50 = function(runtimeScene) {

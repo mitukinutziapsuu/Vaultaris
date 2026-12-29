@@ -168,6 +168,7 @@
 
         //Initialization
         var game = new gdjs.RuntimeGame(gdjs.projectData, gdjs.runtimeGameOptions);
+        VaultarisExportUi.primeButtonTextures(game);
         if (new URLSearchParams(location.search).has('test')) window.__vaultarisGame = game;
 
         //Create a renderer

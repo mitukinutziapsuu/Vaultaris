@@ -2317,8 +2317,8 @@ gdjs.copyArray(runtimeScene.getObjects("BtnBackLevels"), gdjs.LevelsListCode.GDB
     const layer = runtimeScene.getLayer("");
     const W = layer.getCameraWidth(); const H = layer.getCameraHeight();
     const L = layer.getCameraX() - W / 2; const T = layer.getCameraY() - H / 2;
-    const IW = 2720; const IH = 1536;
-    const Scale = 1.4 * Math.max(W / IW, H / IH);
+    const IW = 1672; const IH = 941;
+    const Scale = 1.08 * Math.max(W / IW, H / IH);
     const Wbg = IW * Scale; const Hbg = IH * Scale;
     const sv = runtimeScene.getVariables();
     let u = 0.5; let v = 0.5;
@@ -2328,7 +2328,7 @@ gdjs.copyArray(runtimeScene.getObjects("BtnBackLevels"), gdjs.LevelsListCode.GDB
     X = Math.min(L, Math.max(L + W - Wbg, X));
     Y = Math.min(T, Math.max(T + H - Hbg, Y));
     for (const b of runtimeScene.getObjects("MenuBg")) { try { b.setWidth(Wbg); b.setHeight(Hbg); b.setX(X); b.setY(Y); } catch (e) {} }
-    for (const d of runtimeScene.getObjects("MenuDim")) { try { d.setWidth(W); d.setHeight(H); d.setX(L); d.setY(T); d.setOpacity(179); } catch (e) {} }
+    for (const d of runtimeScene.getObjects("MenuDim")) { try { d.setWidth(W); d.setHeight(H); d.setX(L); d.setY(T); d.setOpacity(75); } catch (e) {} }
   } catch (e) {}
 };
 gdjs.LevelsListCode.eventsList25 = function(runtimeScene) {

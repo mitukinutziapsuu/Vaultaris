@@ -70,6 +70,84 @@ globalThis.VaultarisExportUi = (() => {
     return point[0] >= object.getAABBLeft() && point[0] <= object.getAABBRight() &&
       point[1] >= object.getAABBTop() && point[1] <= object.getAABBBottom();
   }
+  function tutorialFocus(scene, rects) {
+    for (const old of scene.getObjects('TutFocus')) old.hide(true);
+    scene.__vaFocusRects=rects;
+    if(scene.__vaFocusFrame) return;
+    scene.__vaFocusFrame=requestAnimationFrame(()=>{
+      scene.__vaFocusFrame=0;
+      if(scene.getGame().getSceneStack().getCurrentScene()===scene)
+        drawTutorialFocus(scene,scene.__vaFocusRects || []);
+    });
+  }
+  function drawTutorialFocus(scene, rects) {
+    let d=scene.__vaTutorialFocus;
+    if(!rects.length) { if(d) d.style.display='none'; return; }
+    const canvas=document.querySelector('canvas');
+    if(!canvas) return;
+    if(!d) {
+      d=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      Object.assign(d.style,{position:'fixed',pointerEvents:'none',zIndex:'20',overflow:'hidden'});
+      document.body.appendChild(d); scene.__vaTutorialFocus=d;
+      const watch=()=>{
+        if(scene.getGame().getSceneStack().getCurrentScene()!==scene) { d.remove(); return; }
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    }
+    const cb=canvas.getBoundingClientRect(), game=scene.getGame();
+    const rw=game.getGameResolutionWidth(), rh=game.getGameResolutionHeight();
+    Object.assign(d.style,{display:'block',left:cb.left+'px',top:cb.top+'px',width:cb.width+'px',height:cb.height+'px'});
+    d.setAttribute('viewBox','0 0 '+rw+' '+rh);
+    const sv=scene.getVariables(), lesson=sv.get('TutLessonId').getAsString();
+    const boundsOf=objects=>{
+      const boxes=objects.filter(o=>o && !o.isHidden()).map(o=>o.getRendererObject?.()?.getBounds()).filter(Boolean);
+      if(!boxes.length) return null;
+      const x=Math.min(...boxes.map(b=>b.x)), y=Math.min(...boxes.map(b=>b.y));
+      const r=Math.max(...boxes.map(b=>b.x+b.width)), b=Math.max(...boxes.map(b=>b.y+b.height));
+      return {x,y,w:r-x,h:b-y,__screen:true};
+    };
+    if(scene.getName()==='Battle' && lesson==='battle_grid') {
+      const board=boundsOf(scene.getObjects('Tile'));
+      if(board) rects=[board];
+    } else if(scene.getName()==='Battle' && ['battle_action','battle_buff'].includes(lesson)) {
+      const panels=scene.__vaActionPanels || [];
+      const actual=(lesson==='battle_buff'?[panels[3]]:panels).map(o=>boundsOf([o])).filter(Boolean);
+      if(actual.length) rects=actual;
+    } else if(scene.getName()==='Battle' && lesson==='battle_stay_move') {
+      const hero=scene.getObjects('HeroToken')[0], hv=hero?.getVariables();
+      if(hv) {
+        const x=hv.get('GX').getAsNumber(), y=hv.get('GY').getAsNumber();
+        const tile=scene.getObjects('Tile').find(o=>o.getVariables().get('GX').getAsNumber()===x &&
+          o.getVariables().get('GY').getAsNumber()===y);
+        const actual=boundsOf([tile]); if(actual) rects=[actual];
+      }
+    } else if(scene.getName()==='Battle' && ['battle_confidence','battle_commit'].includes(lesson)) {
+      const target=lesson==='battle_confidence'?scene.getObjects('EnergyText'):
+        [...scene.getObjects('long_button'),...scene.getObjects('short_button')]
+          .filter(o=>o.getVariables().get('Target').getAsString()==='BtnConfirmMove');
+      const actual=boundsOf(target); if(actual) rects=[actual];
+    } else if(scene.getName()==='Adventure' && ['adv_move','adv_explore'].includes(lesson)) {
+      const ts=sv.get('AdvTile').getAsNumber() || 120, x=sv.get('AdvGX').getAsNumber()*ts,
+        y=sv.get('AdvGY').getAsNumber()*ts;
+      const tiles=['GrassTile','DirtTile','WallTile','TreeTile','RockTile','WaterTile','BridgeTile','GrassDarkTile','Tile_batch2','WdTile']
+        .flatMap(n=>scene.getObjects(n));
+      const tile=tiles.find(o=>Math.abs(o.getX()-x)<2 && Math.abs(o.getY()-y)<2);
+      const actual=boundsOf([tile]); if(actual) rects=[actual];
+    } else if(lesson==='adv_levelprog') {
+      const button=scene.getObjects('long_button').find(o=>o.getVariables().get('Target').getAsString()==='BtnBossNext');
+      const actual=boundsOf([button]); if(actual) rects=[actual];
+    }
+    // Renderer bounds are in game screen coordinates, already accounting for
+    // the combat camera and zoom. Convert the remaining UI rectangles once.
+    const ui=scene.getLayer('UI'), left=ui.getCameraX()-ui.getCameraWidth()/2,
+      top=ui.getCameraY()-ui.getCameraHeight()/2, sx=rw/ui.getCameraWidth(), sy=rh/ui.getCameraHeight();
+    const boxes=rects.map(r=>r.__screen?r:({x:(r.x-left)*sx,y:(r.y-top)*sy,w:r.w*sx,h:r.h*sy}));
+    const popup=boundsOf(scene.getObjects('Tutorial_Sprites'));
+    const mask=popup?'<defs><mask id="va-focus-mask"><rect width="100%" height="100%" fill="white"/><rect x="'+popup.x+'" y="'+popup.y+'" width="'+popup.w+'" height="'+popup.h+'" fill="black"/></mask></defs>':'';
+    d.innerHTML=mask+'<g fill="none" stroke="#64e6ff" stroke-width="3"'+(popup?' mask="url(#va-focus-mask)"':'')+'>'+
+      boxes.filter(r=>r && r.w>0 && r.h>0).map(r=>'<rect x="'+(r.x-2)+'" y="'+(r.y-2)+'" width="'+(r.w+4)+'" height="'+(r.h+4)+'"/>').join('')+'</g>';
+  }
   // Generated sprite collision tests do not follow the resized panel hitboxes.
   // Use the same UI rectangle that is drawn for these action buttons.
   function actionHit(scene, name) {
@@ -116,16 +194,29 @@ globalThis.VaultarisExportUi = (() => {
     record.valid = [v.get('Skill1Valid').getAsBoolean(),v.get('Skill2Valid').getAsBoolean()];
     record.ids = ['EquippedSkill1Id','EquippedSkill2Id'].map(k=>scene.getGame().getVariables().get(k).getAsString());
   }
-  // PanelSprite.setTexture only reads already-loaded textures. Load each state
-  // first, and retain the previous texture until the new image is ready.
+  // PanelSprite reads already-loaded textures. Its default texture is the
+  // engine's invalid image until the resource finishes loading.
+  function primeButtonTextures(game) {
+    const manager = game.getImageManager();
+    for (const shape of ['Long','Square','Tab']) for (const state of ['Normal','Hover','Pressed','Disabled','Selected'])
+      manager.getOrLoadPIXITexture(root+'Button_'+shape+'_'+state+'.png');
+  }
   function buttonTexture(object, name, scene) {
+    const manager = scene.getGame().getImageManager();
     const cache = scene.__vaButtonTextures ||= new Map();
     let texture = cache.get(name);
     if (!texture) {
-      texture = scene.getGame().getImageManager().getOrLoadPIXITexture(name);
-      cache.set(name, texture);
+      texture = manager.getOrLoadPIXITexture(name);
+      if (texture && texture !== manager.getInvalidPIXITexture()) cache.set(name, texture);
     }
-    if (!texture || !texture.valid || object.__vaTexture === name) return false;
+    if (!texture || texture === manager.getInvalidPIXITexture() || !texture.valid) {
+      const normal = name.replace(/_(Hover|Pressed|Disabled|Selected)\.png$/, '_Normal.png');
+      const fallback = manager.getOrLoadPIXITexture(normal);
+      if (!fallback || fallback === manager.getInvalidPIXITexture() || !fallback.valid) return false;
+      if (!object.__vaTexture) { object.setTexture(normal,scene); object.__vaTexture=normal; }
+      return false;
+    }
+    if (object.__vaTexture === name) return true;
     object.setTexture(name, scene);
     object.__vaTexture = name;
     return true;
@@ -422,5 +513,5 @@ globalThis.VaultarisExportUi = (() => {
       }
     }
   }
-  return {battle, utilityButtons, buttonTexture, overButton, overAction, actionHit, isOverCombatUI, flashFeedback, attackPreview};
+  return {battle, utilityButtons, buttonTexture, primeButtonTextures, tutorialFocus, overButton, overAction, actionHit, isOverCombatUI, flashFeedback, attackPreview};
 })();

@@ -2,6 +2,19 @@
 // their exclusive frames from scene preloads, keeping frames shared by any
 // runtime object. The original assets and object definitions remain intact.
 (() => {
+  // One shared menu background, kept separate from Adventure and Battle art.
+  const menuFile = 'assets/Vaultaris_Cream_Dungeon.webp';
+  const resources = gdjs.projectData.resources.resources;
+  if (!resources.some(r=>r.name===menuFile))
+    resources.push({name:menuFile,file:menuFile,kind:'image',metadata:'',smoothed:false,userAdded:false});
+  const backgrounds=[...gdjs.projectData.objects.filter(o=>o.name==='MenuBg'),
+    ...gdjs.projectData.layouts.flatMap(l=>l.objects.filter(o=>o.name==='MenuBg'))];
+  for (const bg of backgrounds) for (const anim of bg.animations || [])
+    for (const dir of anim.directions || []) for (const sprite of dir.sprites || []) sprite.image=menuFile;
+  for (const layout of gdjs.projectData.layouts) {
+    if (!layout.instances.some(o=>o.name==='MenuBg')) continue;
+    if (!layout.usedResources.some(r=>r.name===menuFile)) layout.usedResources.push({name:menuFile});
+  }
   // The imported NPC sheets are resources in the export. Bind them to real
   // looping animations instead of using the generic player sprite as a stand-in.
   const adventure = gdjs.projectData.layouts.find(layout => layout.name === 'Adventure');
