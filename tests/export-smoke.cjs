@@ -192,6 +192,10 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     await sleep(250);
     if(!await evaluate("(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();return !!s.__vaHoverPreview && !s.__vaHoverPreview.isHidden();})()"))
       throw Error('Selected attack preview disappeared over Commit');
+    if(process.env.VA_TILE_CAPTURE) {
+      const shot=await send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(process.env.VA_TILE_CAPTURE,Buffer.from(shot.data,'base64'));
+    }
     await clickAt(confirmPoint);
     const released=await evaluate(`(()=>{const v=__vaultarisGame.getSceneStack().getCurrentScene().getVariables();
       return {state:v.get('BattleState').getAsString(),attack:v.get('CommittedAttackId').getAsString(),
@@ -200,6 +204,14 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(!['PlayerCommitted','RevealIntents','Movement','Attack','MovementPhase','AttackPhase'].includes(released.state) ||
        released.attack!=='skill_sucker_punch' || released.chain || released.x!==0 || released.y!==0)
       throw Error('CP2 did not release '+JSON.stringify(released));
+    const fan=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
+      const actual=v.get('CommittedAffectedCells').toJSObject().filter(p=>p.Valid).map(p=>p.X+','+p.Y).sort();
+      const expected=VaultarisForcedCharge.attackCells(s,'skill_sucker_punch',{x:1,y:0},{x:0,y:0},'Up')
+        .filter(p=>p.x>=0&&p.y>=0&&p.x<v.get('BoardCols').getAsNumber()&&p.y<v.get('BoardRows').getAsNumber())
+        .map(p=>p.x+','+p.y).sort();
+      return {actual,expected};})()`);
+    if(!fan.expected.length || JSON.stringify(fan.actual)!==JSON.stringify(fan.expected))
+      throw Error('Committed fan differs from preview '+JSON.stringify(fan));
     for(let i=0;i<120;i++) {
       const t=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
         v=s.getVariables(),h=s.getObjects('HeroToken')[0].getVariables();
@@ -218,6 +230,36 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
         oldOrigin:cells.some(p=>p.x===1&&p.y===0)};})()`);
     if(!projected.forward || projected.outside || projected.oldOrigin)
       throw Error('Attack targeting did not use the locked movement destination '+JSON.stringify(projected));
+    const skillPreviews=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+      v=s.getVariables(),vc=s.__vc,defs=__vaultarisGame.getVariables().get('SkillDefinitions'),results=[];
+      const tiles=s.getObjects('Tile').map(o=>o.getVariables().get('Blocked'));
+      const blocked=tiles.map(t=>t.getAsBoolean());tiles.forEach(t=>t.setBoolean(false));
+      const enemy=s.getObjects('EnemyToken')[0]?.getVariables();
+      const enemyPos=enemy?[enemy.get('GX').getAsNumber(),enemy.get('GY').getAsNumber()]:null;
+      v.get('BattleState').setString('PlayerPlanning');v.get('ActionCommitted').setBoolean(false);
+      for(let i=0;i<defs.getChildrenCount();i++){
+        const d=defs.getChildAt(i),id=d.getChild(d.hasChild('SkillId')?'SkillId':'Id').getAsString();
+        if(enemy){enemy.get('GX').setNumber(id==='skill_shove'?1:v.get('BoardCols').getAsNumber()-1);
+          enemy.get('GY').setNumber(id==='skill_shove'?0:v.get('BoardRows').getAsNumber()-1);}
+        v.get('AttackSelected').setString(id);vc.startPlan(id);
+        let guard=0;
+        while(vc.plan.picks.length<vc.plan.required.length && guard++<12){
+          const p=vc.plan,c=vc.ctx(),a=p.required[p.picks.length],cells=vc.legalCells(id,a,c,p);
+          let ok=false;
+          for(const cell of cells) if(vc.onTileClick(cell.x,cell.y)===true){ok=true;break;}
+          if(!ok) break;
+        }
+        VaultarisTilePreview.update(s,{x:-10000,y:-10000});
+        results.push({id,
+          complete:vc.plan.picks.length===vc.plan.required.length,
+          visible:!!s.__vaHoverPreview && !s.__vaHoverPreview.isHidden()});
+      }
+      tiles.forEach((t,i)=>t.setBoolean(blocked[i]));
+      if(enemy){enemy.get('GX').setNumber(enemyPos[0]);enemy.get('GY').setNumber(enemyPos[1]);}
+      vc.resetPlan();v.get('AttackSelected').setString('');return results;})()`);
+    if(skillPreviews.length!==16 || skillPreviews.some(s=>!s.complete || !s.visible))
+      throw Error('Skill tile previews incomplete '+JSON.stringify(skillPreviews));
+    console.log('All 16 skill tile previews passed');
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);

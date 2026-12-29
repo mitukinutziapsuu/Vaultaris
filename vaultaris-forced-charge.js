@@ -131,6 +131,36 @@ globalThis.VaultarisForcedCharge = (() => {
         'Target set — Commit?' : 'Select the next target');
     }
   }
+  function attackCells(scene, id, target, origin, direction, weapon = false) {
+    const out = [], seen = new Set();
+    const add = (x,y) => { const k=x+','+y; if (!seen.has(k)) { seen.add(k); out.push({x,y}); } };
+    if (id === 'skill_sucker_punch') {
+      const dx=target.x-origin.x, dy=target.y-origin.y;
+      if (Math.max(Math.abs(dx),Math.abs(dy)) !== 1) return out;
+      add(target.x,target.y);
+      if (!dx || !dy) { add(target.x-dy,target.y+dx); add(target.x+dy,target.y-dx); }
+      else { add(target.x-Math.sign(dx),target.y); add(target.x,target.y-Math.sign(dy)); }
+      return out;
+    }
+    const defs=scene.getGame().getVariables().get(weapon ? 'WeaponDefinitions' : 'AttackDefinitions');
+    let offsets=null;
+    for(let i=0;i<defs.getChildrenCount();i++) {
+      const d=defs.getChildAt(i), key=weapon ? 'WeaponId' : 'AttackId';
+      if(d.hasChild(key) && d.getChild(key).getAsString()===id && d.hasChild('ShapeOffsets')) {
+        offsets=d.getChild('ShapeOffsets'); break;
+      }
+    }
+    if(!offsets || !offsets.getChildrenCount()) { add(target.x,target.y); return out; }
+    for(let i=0;i<offsets.getChildrenCount();i++) {
+      const o=offsets.getChildAt(i), dx=Math.round(o.getChild('DX').getAsNumber()), dy=Math.round(o.getChild('DY').getAsNumber());
+      let rx=dx,ry=dy;
+      if(direction==='Right') { rx=-dy; ry=dx; }
+      else if(direction==='Down') { rx=-dx; ry=-dy; }
+      else if(direction==='Left') { rx=dy; ry=-dx; }
+      add(target.x+rx,target.y+ry);
+    }
+    return out;
+  }
   function prepareMovement(scene) {
     const sv = scene.getVariables(), h = scene.getObjects('HeroToken')[0];
     if (!h) return;
@@ -159,5 +189,5 @@ globalThis.VaultarisForcedCharge = (() => {
       if (move && blocked) sv.get('PlayerActionType').setString(sv.get('CommittedAttackId').getAsString() ? 'Attack' : 'Stay');
     }
   }
-  return {install, enforce, lockId, pick, prepareMovement};
+  return {install, enforce, lockId, pick, prepareMovement, attackCells};
 })();

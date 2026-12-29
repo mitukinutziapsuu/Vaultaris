@@ -1615,26 +1615,7 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
         if (asp.tag !== 'Attack') continue;
         const ap = pickForAspect[ai] || atkPick;
         const compId = asp.compId || id;
-        let offs = null;
-        for (let i = 0; i < defs.getChildrenCount(); i++) {
-          const d = defs.getChildAt(i);
-          if (d.hasChild('AttackId') && d.getChild('AttackId').getAsString() === compId) { offs = d.getChild('ShapeOffsets'); break; }
-        }
-        let added = 0;
-        if (offs) {
-          for (let i = 0; i < offs.getChildrenCount(); i++) {
-            const o = offs.getChildAt(i);
-            const dx = Math.round(o.getChild('DX').getAsNumber());
-            const dy = Math.round(o.getChild('DY').getAsNumber());
-            let rx = dx, ry = dy;
-            if (dir === 'Right') { rx = -dy; ry = dx; }
-            else if (dir === 'Down') { rx = -dx; ry = -dy; }
-            else if (dir === 'Left') { rx = dy; ry = -dx; }
-            push(ap.x + rx, ap.y + ry);
-            added++;
-          }
-        }
-        if (!added) push(ap.x, ap.y);
+        for (const cell of VaultarisForcedCharge.attackCells(runtimeScene, compId, ap, {x:destX,y:destY}, dir)) push(cell.x,cell.y);
       }
     }
     const committed = [];
@@ -23479,11 +23460,7 @@ gdjs.BattleCode.userFunc0x28fb530 = function GDJSInlineCode(runtimeScene) {
           if (asp.tag !== 'Attack') continue;
           const ap = pickForAspect[ai] || atkPick;
           const compId = asp.compId || id;
-          let offs = null;
-          for (let i = 0; i < defs.getChildrenCount(); i++) { const d = defs.getChildAt(i); if (d.hasChild('AttackId') && d.getChild('AttackId').getAsString() === compId) { offs = d.getChild('ShapeOffsets'); break; } }
-          let added = 0;
-          if (offs) { for (let i = 0; i < offs.getChildrenCount(); i++) { const o = offs.getChildAt(i); const dx = Math.round(o.getChild('DX').getAsNumber()); const dy = Math.round(o.getChild('DY').getAsNumber()); let rx = dx, ry = dy; if (dir === 'Right') { rx = -dy; ry = dx; } else if (dir === 'Down') { rx = -dx; ry = -dy; } else if (dir === 'Left') { rx = dy; ry = -dx; } push(ap.x + rx, ap.y + ry); added++; } }
-          if (!added) push(ap.x, ap.y);
+          for (const cell of VaultarisForcedCharge.attackCells(runtimeScene, compId, ap, {x:destX,y:destY}, dir)) push(cell.x,cell.y);
         }
       }
       const committed = [];
