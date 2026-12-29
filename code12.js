@@ -1464,25 +1464,23 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         const n = VI.stoneCount(cat);
         if (n > 0) items.push({ kind: 'stone', key: 'stone:' + cat, cat: cat, name: cat + ' Skillstone', qty: n });
       }
-      const copiesObj = gv.get('SkillCopies').toJSObject() || {};
-      for (const id of Object.keys(copiesObj)) {
-        const n = Math.round(copiesObj[id]) || 0;
-        if (n > 0) items.push({ kind: 'copy', key: 'copy:' + id, id: id, name: skillName(id) + ' copy', qty: n });
-      }
-      const learnedObj = gv.get('HeroLearnedSkills').toJSObject() || {};
-      for (const hid of Object.keys(learnedObj)) {
-        const arr = learnedObj[hid] || [];
-        for (const id of arr) items.push({ kind: 'learned', key: 'learned:' + hid + ':' + id, heroId: hid, id: id, name: skillName(id) + ' (' + heroName(hid) + ')', qty: 1 });
-      }
       const hscObj = gv.get('HeroStoredCopies').toJSObject() || {};
+      const copiesObj = gv.get('SkillCopies').toJSObject() || {};
+      const unusedIds = new Set([...Object.keys(copiesObj), ...Object.keys(hscObj[heroId] || {})]);
+      for (const id of unusedIds) {
+        const n = VI.totalCopies(heroId, id);
+        if (n > 0) items.push({ kind: 'copy', key: 'unused:' + id, id: id, name: skillName(id), qty: n });
+      }
       for (const hid of Object.keys(hscObj)) {
+        if (hid === heroId) continue;
         const m = hscObj[hid] || {};
         for (const id of Object.keys(m)) {
           const n = Math.round(m[id]) || 0;
-          if (n > 0) items.push({ kind: 'heroCopy', key: 'herocopy:' + hid + ':' + id, heroId: hid, id: id, name: skillName(id) + ' copy (' + heroName(hid) + ')', qty: n });
+          if (n > 0) items.push({ kind: 'heroCopy', key: 'herocopy:' + hid + ':' + id, heroId: hid, id: id, name: skillName(id) + ' (' + heroName(hid) + ')', qty: n });
         }
       }
     }
+    if (mode === 'inventory' && invSel && !items.some(it => it.key === invSel)) invSel = '';
     const cols = W >= 520 ? 4 : 2;
     const gap = 8;
     const cardW = Math.floor((gridW - (cols - 1) * gap) / cols);
@@ -1532,10 +1530,9 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         const it = items.find(x => x.key === invSel);
         if (it) {
           if (it.kind === 'stone') act1 = 'BreakStone';
-          else if (it.kind === 'copy') { act1 = VI.isLearned(heroId, it.id) ? 'LimitBreak' : 'LearnCopy'; act2 = 'SalvageCopy'; act3 = 'GiftCopy'; }
+          else if (it.kind === 'copy') { act1 = VI.isLearned(heroId, it.id) ? 'LimitBreak' : 'LearnCopy'; }
           else if (it.kind === 'heroCopy') { act1 = VI.isLearned(it.heroId, it.id) ? 'LimitBreak' : 'LearnCopy'; act2 = 'SwapCopy'; }
           else if (it.kind === 'fusion') { act1 = 'EquipFusion'; if (gv.get('EquippedSkill1Id').getAsString() === it.id || gv.get('EquippedSkill2Id').getAsString() === it.id) act2 = 'UnequipFusion'; }
-          else if (it.kind === 'learned') { act1 = 'LimitBreak'; act2 = 'OpenFusion'; }
         }
       }
       else if (mode === 'inventory' && !invSel) { act1 = 'OpenFusion'; act2 = 'OpenSpec'; }
@@ -1638,11 +1635,18 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
           if (it && it.kind === 'copy') {
             if (VI.isLearned(heroId, it.id)) feedback = 'Already learned - stored copy kept for limit breaks.';
             else {
+              const spent = VI.spendCopies(heroId, it.id, 1);
+              const oldLearned = VI.learnedOf(heroId);
+              const oldMastery = gv.get('HeroSkillMastery').toJSObject();
               VI.learn(heroId, it.id);
               if (!VI.hasMastery(heroId, it.id)) VI.setMastery(heroId, it.id, 0, 1);
-              VI.setCopyCount(it.id, VI.copyCount(it.id) - 1);
-              VI.save();
-              feedback = 'Learned ' + skillName(it.id) + '.';
+              if (VI.save()) feedback = 'Learned ' + skillName(it.id) + '. Available in Skill 1 and Skill 2.';
+              else {
+                VI.restoreCopies(heroId, it.id, spent);
+                gv.get('HeroLearnedSkills').getChild(heroId).fromJSObject(oldLearned);
+                gv.get('HeroSkillMastery').fromJSObject(oldMastery);
+                feedback = 'Save failed - skill not learned.';
+              }
             }
           } else if (it && it.kind === 'heroCopy') {
             if (VI.isLearned(it.heroId, it.id)) feedback = 'Already learned - stored copy kept for limit breaks.';
@@ -1828,8 +1832,15 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         const it = items.find(x => x.key === invSel);
         if (it) {
           if (it.kind === 'stone') { dName = it.name; dTags = 'Unopened - x' + it.qty; dDesc = 'Break it to reveal one random ' + it.cat + ' skill.'; }
-          else if (it.kind === 'copy') { dName = skillName(it.id) + ' copy'; dTags = skillTags(it.id).join(' + ') + ' - x' + it.qty; dDesc = 'Stored copy. Learn it for ' + heroName(heroId) + ', salvage it, or gift it.'; dMech = 'Salvage rate: ' + (Math.round(gv.get('SalvageRate').getAsNumber()) || 2) + ' copies = 1 Insight Point.'; }
-          else if (it.kind === 'heroCopy') { dName = skillName(it.id) + ' copy'; dTags = heroName(it.heroId) + ' - x' + it.qty; dDesc = 'Personal copy held by ' + heroName(it.heroId) + '. Swap it to another hero or learn it.'; }
+          else if (it.kind === 'copy' || it.kind === 'heroCopy') {
+            const owner = it.heroId || heroId;
+            const learned = VI.isLearned(owner, it.id);
+            const mastery = VI.masteryOf(owner, it.id);
+            dName = skillName(it.id);
+            dTags = skillTags(it.id).join(' + ') + ' - Unused x' + it.qty;
+            dDesc = learned ? 'Consume one to limit break ' + heroName(owner) + "'s learned skill." : 'Consume one to learn this skill for ' + heroName(owner) + '.';
+            dMech = learned ? (mastery.Level >= 3 ? 'Maximum level.' : 'Level ' + mastery.Level + ' - ' + mastery.Uses + ' / ' + VI.THRESHOLD[mastery.Level + 1] + ' uses.') : 'Learned skills can be equipped in Skill 1 or Skill 2.';
+          }
           else if (it.kind === 'fusion') { const r = VI.recipeOf(it.id); dName = it.name; dTags = r ? r.Tags.join(' + ') : ''; dDesc = r ? (skillName(r.SourceA) + ' + ' + skillName(r.SourceB) + ' - ' + r.EnergyCost + ' Confidence') : 'Fusion recipe.'; dMech = 'Equipped: ' + (gv.get('EquippedSkill1Id').getAsString() === it.id ? 'Skill 1' : (gv.get('EquippedSkill2Id').getAsString() === it.id ? 'Skill 2' : 'none')); }
           else if (it.kind === 'learned') { const m = VI.masteryOf(it.heroId, it.id); dName = skillName(it.id); dTags = heroName(it.heroId) + ' - Level ' + m.Level; dDesc = 'Uses: ' + m.Uses + (m.Level < 3 ? ' / ' + VI.THRESHOLD[m.Level + 1] : ' (max)'); dMech = m.Level < 3 ? ('Next level needs ' + VI.THRESHOLD[m.Level + 1] + ' uses and 1 copy (have ' + VI.copyCount(it.id) + ').') : 'Level 3 - no further mastery.'; }
         } else { dName = 'Inventory'; dDesc = 'Pick an item.'; }
@@ -1890,7 +1901,7 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         if (dialog === 'buy') msg = 'Buy a ' + dialogArg + ' Skillstone for ' + (Math.round(gv.get('SkillStonePrice').getAsNumber()) || 1) + ' Insight Point?';
         else if (dialog === 'break') msg = 'Break a ' + dialogArg + ' Skillstone? One random skill will be revealed.';
         else if (dialog === 'salvage') msg = 'Salvage ' + VI.copyCount(dialogArg) + ' copies of ' + skillName(dialogArg) + ' for ' + Math.floor(VI.copyCount(dialogArg) / (Math.round(gv.get('SalvageRate').getAsNumber()) || 2)) + ' Insight Point(s)?';
-        else if (dialog === 'limit') msg = 'Limit break ' + skillName(dialogArg) + ' to Level ' + (VI.masteryOf(dialogArg2 || heroId, dialogArg).Level + 1) + '? Consumes 1 copy.';
+ else if (dialog === 'limit') msg = 'Limit break ' + skillName(dialogArg) + ' to Level ' + (VI.masteryOf(dialogArg2 || heroId, dialogArg).Level + 1) + '? Consumes 1 unused skill.';
         else if (dialog === 'gift') msg = 'Gift a copy of ' + skillName(dialogArg) + ' to:';
         else if (dialog === 'swap') msg = 'Swap a copy of ' + skillName(dialogArg) + ' to:';
         else if (dialog === 'spec') { const sd = VI.specDefs().find(d => d.Id === dialogArg2); msg = 'Permanently specialize ' + heroName(dialogArg) + ' as ' + (sd ? sd.Name : dialogArg2) + '? This choice is permanent and cannot be changed. Perk: ' + (sd ? sd.PerkDesc : ''); }
@@ -2096,12 +2107,14 @@ gdjs.SkillManagerCode.userFunc0x3946360 = function GDJSInlineCode(runtimeScene) 
       return { ok: true, recipeId: rid, msg: 'Fusion created: ' + names.join(' + ') + '.' };
     };
     VI.canLimitBreak = function (heroId, id) {
+      if (!VI.isLearned(heroId, id)) return false;
       const m = VI.masteryOf(heroId, id);
       if (m.Level >= 3) return false;
       const cap = VI.THRESHOLD[m.Level + 1];
       return m.Uses >= cap && VI.totalCopies(heroId, id) >= 1;
     };
     VI.limitBreak = function (heroId, id) {
+      if (!VI.isLearned(heroId, id)) return false;
       const m = VI.masteryOf(heroId, id);
       if (m.Level >= 3) return false;
       const cap = VI.THRESHOLD[m.Level + 1];
