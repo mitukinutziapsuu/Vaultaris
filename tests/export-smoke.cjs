@@ -125,7 +125,8 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       h.getVariables().get('GX').setNumber(0); h.getVariables().get('GY').setNumber(0);
       h.getVariables().get('Energy').setNumber(10);
       h.getVariables().get('SkillUses').getChild('skill_sucker_punch').setNumber(1);
-      e.getVariables().get('GX').setNumber(1); e.getVariables().get('GY').setNumber(0);
+      e.getVariables().get('GX').setNumber(v.get('BoardCols').getAsNumber()-1);
+      e.getVariables().get('GY').setNumber(v.get('BoardRows').getAsNumber()-1);
       v.get('AttackSelected').setString(''); v.get('ChargeChain').setString('');
       v.get('BattleState').setString('PlayerPlanning'); v.get('ActionCommitted').setBoolean(false);
       s.__vc.resetPlan(); return true;})()`);
@@ -145,9 +146,18 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
             'Hz_InputLocked','TouchConfirmSuppressed'].map(k=>[k,v.get(k).getAsBoolean()])};})()`);
       throw Error('CP1 did not create forced charge '+JSON.stringify({charge,debug}));
     }
-    await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
-      v.get('BattleState').setString('PlayerPlanning');v.get('ActionCommitted').setBoolean(false);
-      v.get('Hz_InputLocked').setBoolean(false);return true;})()`);
+    // Let the wind-up run through the real movement and attack phases.
+    // Previously this test skipped those phases and missed the -1,-1 teleport.
+    let returnedToPlanning = false;
+    for (let i=0;i<120;i++) {
+      const t=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+        v=s.getVariables(),h=s.getObjects('HeroToken')[0].getVariables();
+        return {state:v.get('BattleState').getAsString(),x:h.get('GX').getAsNumber(),y:h.get('GY').getAsNumber()};})()`);
+      if(t.x!==0 || t.y!==0) throw Error('Flailing wind-up moved hero '+JSON.stringify(t));
+      if(t.state==='PlayerPlanning') { returnedToPlanning=true; break; }
+      await sleep(250);
+    }
+    if(!returnedToPlanning) throw Error('Wind-up did not return to planning');
     await sleep(300);
     const blocked=await clickAction(0);
     if(blocked.selected!=='skill_sucker_punch') throw Error('Forced charge unlocked other action '+JSON.stringify(blocked));
@@ -190,7 +200,24 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(!['PlayerCommitted','RevealIntents','Movement','Attack','MovementPhase','AttackPhase'].includes(released.state) ||
        released.attack!=='skill_sucker_punch' || released.chain || released.x!==0 || released.y!==0)
       throw Error('CP2 did not release '+JSON.stringify(released));
+    for(let i=0;i<120;i++) {
+      const t=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+        v=s.getVariables(),h=s.getObjects('HeroToken')[0].getVariables();
+        return {state:v.get('BattleState').getAsString(),x:h.get('GX').getAsNumber(),y:h.get('GY').getAsNumber()};})()`);
+      if(t.x!==0 || t.y!==0) throw Error('Flailing release moved hero '+JSON.stringify(t));
+      if(t.state==='PlayerPlanning' || t.state==='EncounterVictory' || t.state==='PlayerDefeated') break;
+      if(i===119) throw Error('Flailing release did not finish');
+      await sleep(250);
+    }
     console.log('Forced Flailing Punch pointer sequence passed');
+    const projected = await evaluate(`(()=>{const vc=__vaultarisGame.getSceneStack().getCurrentScene().__vc;
+      const c={...vc.ctx(),cols:5,rows:5,hx:0,hy:0,blocked:{}};
+      const a={tag:'Attack',compId:'skill_sucker_punch'};
+      const cells=vc.legalCells('skill_sucker_punch',a,c,{originX:1,originY:0});
+      return {forward:cells.some(p=>p.x===2&&p.y===0),outside:cells.some(p=>p.x<0||p.y<0||p.x>=5||p.y>=5),
+        oldOrigin:cells.some(p=>p.x===1&&p.y===0)};})()`);
+    if(!projected.forward || projected.outside || projected.oldOrigin)
+      throw Error('Attack targeting did not use the locked movement destination '+JSON.stringify(projected));
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);

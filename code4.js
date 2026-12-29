@@ -24369,6 +24369,9 @@ if (isConditionTrue_0) {
 gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBattleInfoTextObjects1);
 gdjs.copyArray(runtimeScene.getObjects("EnemyToken"), gdjs.BattleCode.GDEnemyTokenObjects1);
 gdjs.copyArray(runtimeScene.getObjects("HeroToken"), gdjs.BattleCode.GDHeroTokenObjects1);
+// Resolve movement only from an explicit Movement aspect. Charge wind-ups
+// and attacks without movement remain on the hero's current cell.
+globalThis.VaultarisForcedCharge.prepareMovement(runtimeScene);
 {runtimeScene.getScene().getVariables().getFromIndex(365).setNumber(((gdjs.BattleCode.GDHeroTokenObjects1.length === 0 ) ? gdjs.VariablesContainer.badVariablesContainer : gdjs.BattleCode.GDHeroTokenObjects1[0].getVariables()).getFromIndex(21).getAsNumber());
 }
 {runtimeScene.getScene().getVariables().getFromIndex(364).setNumber(((gdjs.BattleCode.GDHeroTokenObjects1.length === 0 ) ? gdjs.VariablesContainer.badVariablesContainer : gdjs.BattleCode.GDHeroTokenObjects1[0].getVariables()).getFromIndex(20).getAsNumber());

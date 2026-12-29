@@ -67,6 +67,10 @@ globalThis.VaultarisForcedCharge = (() => {
         write(scene, {rid:id, ids:[id], turnIdx:1, desperate:false});
         sv.get('CommittedAspects').fromJSObject([]); sv.get('CommittedAffectedCells').fromJSObject([]);
         sv.get('CommittedAttackId').setString(''); sv.get('PlayerActionType').setString('Stay');
+        // A wind-up has no movement. The legacy movement phase still reads
+        // CommittedX/Y, so never leave the previous turn's -1 sentinel here.
+        const c = vc.ctx();
+        sv.get('CommittedX').setNumber(c.hx); sv.get('CommittedY').setNumber(c.hy);
         sv.get('ActionCommitted').setBoolean(true); sv.get('AttackSelected').setString('');
         sv.get('HasAttackProposal').setBoolean(false); sv.get('HasValidSelection').setBoolean(false);
         sv.get('SkillCostCharged').setBoolean(true); sv.get('BattleState').setString('PlayerCommitted');
@@ -127,5 +131,33 @@ globalThis.VaultarisForcedCharge = (() => {
         'Target set — Commit?' : 'Select the next target');
     }
   }
-  return {install, enforce, lockId, pick};
+  function prepareMovement(scene) {
+    const sv = scene.getVariables(), h = scene.getObjects('HeroToken')[0];
+    if (!h) return;
+    const hv = h.getVariables(), hx = Math.round(hv.get('GX').getAsNumber()), hy = Math.round(hv.get('GY').getAsNumber());
+    const cols = Math.round(sv.get('BoardCols').getAsNumber()), rows = Math.round(sv.get('BoardRows').getAsNumber());
+    const inBoard = (x,y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < cols && y < rows;
+    const aspects = sv.get('CommittedAspects');
+    let move = sv.get('PlayerActionType').getAsString() === 'Move';
+    for (let i=0;i<aspects.getChildrenCount();i++)
+      if (aspects.getChildAt(i).getChild('Tag').getAsString() === 'Movement') move = true;
+    const x = sv.get('CommittedX').getAsNumber(), y = sv.get('CommittedY').getAsNumber();
+    let blocked = !inBoard(x,y);
+    if (move && !blocked) {
+      for (const tile of scene.getObjects('Tile')) {
+        const v = tile.getVariables();
+        if (v.get('GX').getAsNumber() === x && v.get('GY').getAsNumber() === y && v.get('Blocked').getAsBoolean()) {
+          blocked = true; break;
+        }
+      }
+    }
+    if (!move || blocked) {
+      // Attack targets and empty charge phases never become move destinations.
+      const rx = inBoard(hx,hy) ? hx : Math.max(0,Math.min(cols-1,hx));
+      const ry = inBoard(hx,hy) ? hy : Math.max(0,Math.min(rows-1,hy));
+      sv.get('CommittedX').setNumber(rx); sv.get('CommittedY').setNumber(ry);
+      if (move && blocked) sv.get('PlayerActionType').setString(sv.get('CommittedAttackId').getAsString() ? 'Attack' : 'Stay');
+    }
+  }
+  return {install, enforce, lockId, pick, prepareMovement};
 })();
