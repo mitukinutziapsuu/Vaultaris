@@ -31,6 +31,46 @@ globalThis.VaultarisAnimatedArt=(()=>{
     sp.anchor.set(flip?1:0,0);sp.scale.set((flip?-1:1)*w/sp.texture.width,h/sp.texture.height);
     sp.position.set(flip?x+w:x,y);
   }
+  function direction(dx,dy){
+    if(Math.abs(dx)+Math.abs(dy)<0.01)return {row:0,flip:false};
+    if(Math.abs(dx)>=Math.abs(dy))return {row:3,flip:dx<0};
+    return {row:dy>0?1:2,flip:false};
+  }
+  function motion(scene,o,id,dx,dy){
+    scene.__motionPositions ||= new Map();
+    const key=o.getUniqueId(),now=performance.now(),x=o.getX(),y=o.getY();
+    let p=scene.__motionPositions.get(key);
+    if(!p){p={x,y,last:0,dir:direction(0,0)};scene.__motionPositions.set(key,p);}
+    const mx=dx??(x-p.x),my=dy??(y-p.y);
+    if(Math.abs(mx)+Math.abs(my)>0.01){p.dir=direction(mx,my);p.last=now;}
+    p.x=x;p.y=y;
+    const dir=now-p.last<120?p.dir:direction(0,0);
+    const tx=strip('Locomotion',id,dir.row);
+    if(!tx)return null;
+    return {texture:tx[Math.floor(now/(dir.row?85:150))%8],flip:dir.flip};
+  }
+  function heroMotion(scene,battle){
+    const o=scene.getObjects(battle?'HeroToken':'Adventurer')[0];
+    const gv=scene.getGame().getVariables(),id=heroIds[gv.get('SelectedHeroId').getAsString()];
+    let sp=scene.__heroMotionArt;
+    if(!o||!id||(battle&&scene.__heroHidden===o)){
+      if(sp)sp.visible=false;
+      if(scene.__heroMotionHidden&&scene.__heroMotionHidden!==scene.__heroHidden)scene.__heroMotionHidden.setOpacity(255);
+      scene.__heroMotionHidden=null;return;
+    }
+    let dx,dy;
+    if(!battle){
+      const v=scene.getVariables();
+      if(v.get('AdvMoving').getAsBoolean()){
+        dx=v.get('AdvToX').getAsNumber()-o.getX();dy=v.get('AdvToY').getAsNumber()-o.getY();
+      }
+    }
+    const m=motion(scene,o,id,dx,dy);
+    if(!m){if(sp)sp.visible=false;if(scene.__heroMotionHidden===o){o.setOpacity(255);scene.__heroMotionHidden=null;}return;}
+    if(scene.__heroMotionHidden&&scene.__heroMotionHidden!==o)scene.__heroMotionHidden.setOpacity(255);
+    if(!sp){sp=new PIXI.Sprite(m.texture);sp.zIndex=9001;scene.getLayer('').getRendererObject().addChild(sp);scene.__heroMotionArt=sp;}
+    sp.texture=m.texture;sp.visible=true;place(sp,o,m.flip);scene.__heroMotionHidden=o;o.setOpacity(0);
+  }
   function hero(scene){
     const sv=scene.getVariables(),gv=scene.getGame().getVariables(),o=scene.getObjects('HeroToken')[0];
     const state=sv.get('BattleState').getAsString(),phase=sv.get('PresPhase').getAsString();
@@ -57,7 +97,8 @@ globalThis.VaultarisAnimatedArt=(()=>{
   }
   function boss(scene,o,id){
     const sv=scene.getVariables(),state=sv.get('BattleState').getAsString(),phase=sv.get('PresPhase').getAsString();
-    if(!['RevealIntents','PresMove','PresAttack','AttackResolution'].includes(state))return null;
+    if(!['RevealIntents','PresAttack','AttackResolution'].includes(state))return null;
+    if(state==='RevealIntents'&&sv.get('EnemyActionType').getAsString()==='Move')return null;
     let row=Math.round(sv.get('Boss6Index').getAsNumber());
     if(state==='PresMove'&&sv.get('EnemyActionType').getAsString()==='Move')row=3;
     if(row<0||row>4)return null;
@@ -65,5 +106,5 @@ globalThis.VaultarisAnimatedArt=(()=>{
     const stage=state==='PresMove'?'move':state==='RevealIntents'?'tell':state==='AttackResolution'?'recover':phase;
     return tx[frame(scene,'boss-'+id+'-'+row,stage)];
   }
-  return {strip,place,hero,boss};
+  return {strip,place,hero,boss,direction,motion,heroMotion};
 })();

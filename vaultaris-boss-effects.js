@@ -34,14 +34,15 @@ globalThis.VaultarisBossEffects=(()=>{
       else if(battle&&sv.get('Boss6Pending').getAsBoolean())mode='TelegraphAttack';
       else if(!battle&&v.get('State').getAsString()==='Alerted')mode='TelegraphAttack';
       const generated=battle?VaultarisAnimatedArt.boss(scene,o,id):null;
-      const tx=generated?[generated]:(frames(scene,id,mode)||frames(scene,id,'Idle'));
+      const locomotion=generated?null:VaultarisAnimatedArt.motion(scene,o,id.slice(5));
+      const tx=generated?[generated]:locomotion?[locomotion.texture]:(frames(scene,id,mode)||frames(scene,id,'Idle'));
       const uid=o.getUniqueId();alive.add(uid);
       scene.__bossSprites ||= new Map();
       let sp=scene.__bossSprites.get(uid);
       if(!tx){if(sp)sp.visible=false;continue;}
       if(!sp){sp=new PIXI.Sprite(tx[0]);sp.zIndex=9000;layer.addChild(sp);scene.__bossSprites.set(uid,sp);}
       sp.visible=true;sp.texture=tx[Math.floor(now/90)%tx.length];
-      sp.position.set(o.getX(),o.getY());sp.width=o.getWidth();sp.height=o.getHeight();
+      VaultarisAnimatedArt.place(sp,o,!!locomotion?.flip);
       sp.alpha=o.getOpacity&&o.getOpacity()>0?o.getOpacity()/255:(sp.__baseAlpha||255)/255;
       if(o.getOpacity&&o.getOpacity()>0){sp.__baseAlpha=o.getOpacity();o.setOpacity(0);}
       else if(sp.__baseAlpha)sp.alpha=sp.__baseAlpha/255;
@@ -77,6 +78,7 @@ globalThis.VaultarisBossEffects=(()=>{
     }
   }
   function adventure(scene){
+    VaultarisAnimatedArt.heroMotion(scene,false);
     const objs=scene.getObjects('EnemyBatch4');sprites(scene,objs,false);
     if(!bound.has(scene.getGame())){
       const game=scene.getGame();bound.add(game);
@@ -112,6 +114,6 @@ globalThis.VaultarisBossEffects=(()=>{
     bg.clear();bg.lineStyle(2,0xd5ae69,1);bg.beginFill(0x183036,.96);bg.drawRoundedRect(0,0,504,txt.height+26,8);bg.endFill();
     box.position.set(14,80);box.visible=true;
   }
-  function battle(scene){sprites(scene,scene.getObjects('EnemyToken'),true);effects(scene);VaultarisAnimatedArt.hero(scene);VaultarisBosses.resetTurn(scene);}
+  function battle(scene){sprites(scene,scene.getObjects('EnemyToken'),true);effects(scene);VaultarisAnimatedArt.hero(scene);VaultarisAnimatedArt.heroMotion(scene,true);VaultarisBosses.resetTurn(scene);}
   return {battle,adventure};
 })();
