@@ -111,16 +111,20 @@ gdjs.SkillManagerCode.GDPanelStripObjects2= [];
 
 gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) {
 "use strict";
+  VaultarisExportUi.ensureHeroWeapon(runtimeScene.getGame());
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
   const ui = runtimeScene.getLayer('UI');
   const W = ui.getCameraWidth(0), H = ui.getCameraHeight(0);
   const im = runtimeScene.getGame().getInputManager();
+  if(runtimeScene.__vaInvHeading && sv.get('SmPanelMode').getAsString()!=='inventory') runtimeScene.__vaInvHeading.hide(true);
+  if(runtimeScene.__vaWeaponTip) runtimeScene.__vaWeaponTip.hide(true);
+  if(sv.get('SmPanelMode').getAsString()!=='fusion2') for(const o of runtimeScene.__vaFusionTexts||[]) o.hide(true);
   const O = (n) => runtimeScene.getObjects(n)[0];
   const setT = (n, t) => { const o = O(n); if (o) { try { o.getBehavior('Text').setText(t); } catch (e) {} } };
   const vis = (n, v) => { const o = O(n); if (o) o.hide(!v); };
   const place = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.setX(x); o.setY(y); if (w !== undefined) { try { o.setWidth(w); } catch (e) {} } if (h !== undefined) { try { o.setHeight(h); } catch (e) {} } };
-  const centerText = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.setX(x); try { o.setWidth(w); } catch (e) {} try { const b=o.getBehavior('Text'); b.setAlignment('center'); b.setCharacterSize(Math.min(30,Math.floor(h*0.48))); } catch(e) {} const th = o.getHeight() || 0; o.setY(y + Math.max(0, (h - th) / 2)); };
+  const centerText = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.hide(false); try { o.setScale(1); o.setWrapping(true); o.setWrappingWidth(w); o.setTextAlignment('center'); o.setVerticalTextAlignment('top'); o.setCharacterSize(Math.min(36,Math.floor(h*0.58))); } catch(e) {} const th = o.getHeight() || 0; o.setPosition(x,y + Math.max(0, (h - th) / 2)); };
   const btnByTarget = (t) => {
     for (const o of runtimeScene.getObjects('long_button')) { try { if (o.getVariables().get('Target').getAsString() === t) return o; } catch (e) {} }
     for (const o of runtimeScene.getObjects('short_button')) { try { if (o.getVariables().get('Target').getAsString() === t) return o; } catch (e) {} }
@@ -132,8 +136,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     o.hide(!visible);
     if (!visible) return;
     o.setX(x); o.setY(y);
-    try { o.setWidth(w); } catch (e) {}
-    try { o.setHeight(h); } catch (e) {}
+    o.setSize(w,h);
   };
   const arrOf = (name) => { const v = gv.get(name); const out = []; if (v) { for (let i = 0; i < v.getChildrenCount(); i++) out.push(v.getChildAt(i)); } return out; };
   const S = (v, k) => (v && v.hasChild(k) ? v.getChild(k).getAsString() : '');
@@ -155,7 +158,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const heroId = gv.get('SelectedHeroId').getAsString();
   const hero = heroes.find(d => S(d, 'HeroId') === heroId) || heroes[0];
   const heroName = hero ? S(hero, 'Name') : heroId;
-  const weapons = arrOf('WeaponDefinitions');
+  const weapons = arrOf('WeaponDefinitions').filter(d=>S(d,'WeaponId')===gv.get('EquippedWeaponId').getAsString());
   const weaponId = gv.get('EquippedWeaponId').getAsString();
   const weapon = weapons.find(d => S(d, 'WeaponId') === weaponId) || weapons[0];
   const buffs = arrOf('BuffDefinitions');
@@ -265,10 +268,9 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     const cy = chipY + Math.floor(i / chipCols) * (chipH + chipGap);
     addHot(slotIds[i], cx, cy, chipW, chipH);
   }
-  const btnW3 = Math.floor((W - 2 * M - 12) / 3);
+  const btnW3 = Math.floor((W - 2 * M - 6) / 2);
   addHot('Market', M, btnY, btnW3, btnH);
   addHot('Inventory', M + btnW3 + 6, btnY, btnW3, btnH);
-  addHot('AttackMgr', M + 2 * (btnW3 + 6), btnY, btnW3, btnH);
   if (!attackWide && mode !== 'stones' && mode !== 'inventory') addHot('DrawerHandle', M, drawerTop, W - 2 * M, handleH);
   if (drawerOpen && mode === 'browser' && gridH > 20) {
     for (let i = 0; i < listSkills.length; i++) {
@@ -295,15 +297,6 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const selObj = skillById(selSkill);
   const canEquip = mode === 'browser' && !!selObj && eligibleForHero(selObj.id) && isOwned(selObj.id) && selObj.id !== eq1 && selObj.id !== eq2 && (selSlot === 'Skill 1' || selSlot === 'Skill 2');
   if (canEquip) addHot('Equip', actX, actY, actW, actH);
-  else if (mode === 'attack') {
-    if (pendingWeapon && pendingWeapon !== weaponId) {
-      const half = Math.floor((actW - 6) / 2);
-      addHot('Confirm', actX, actY, half, actH);
-      addHot('Cancel', actX + half + 6, actY, actW - half - 6, actH);
-    } else {
-      addHot('ChangeWeapon', actX, actY, actW, actH);
-    }
-  }
   if (confirm) {
     addHot('__blocker', 0, 0, W, H);
     addHot('Confirm', dlgX + 10, dlgBtnY, dlgBtnW, dlgBtnH);
@@ -327,6 +320,8 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     return '';
   };
   const st = runtimeScene.__sm || (runtimeScene.__sm = { down: false, pressId: '', drag: false, scrollDrag: false, startScrollY: 0, startScrollX: 0, startY: 0, startX: 0 });
+  // Combine owns its input and Back navigation.
+  if(mode==='fusion2') { pressed=false; st.down=false; }
   if (wheel && drawerOpen && mode === 'browser' && !confirm) {
     const inGrid = mx >= gridX && mx <= gridX + gridW && my >= gridY && my <= gridY + gridH;
     if (inGrid) scrollY -= (wheel > 0 ? 60 : -60);
@@ -373,7 +368,6 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
           else sv.get('SmExit').setBoolean(true);
         } else if (relId === 'Market') { mode = 'stones'; drawerOpen = true; scrollY = 0; feedback = ''; }
         else if (relId === 'Inventory') { mode = 'inventory'; drawerOpen = true; scrollY = 0; feedback = ''; }
-        else if (relId === 'AttackMgr') { mode = 'attack'; drawerOpen = true; weaponListOpen = false; pendingWeapon = ''; feedback = ''; }
         else if (relId === 'SlotAttack') { selSlot = 'Attack'; mode = 'attack'; weaponListOpen = false; feedback = ''; }
         else if (relId === 'SlotSkill1') { selSlot = 'Skill 1'; selSkill = eq1 || selSkill; mode = 'browser'; drawerOpen = true; feedback = ''; }
         else if (relId === 'SlotSkill2') { selSlot = 'Skill 2'; selSkill = eq2 || selSkill; mode = 'browser'; drawerOpen = true; feedback = ''; }
@@ -457,7 +451,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     for (const dd of runtimeScene.getObjects('MenuDim')) { try { dd.setWidth(BW); dd.setHeight(BH); dd.setX(L); dd.setY(T); dd.setOpacity(75); } catch (e) {} }
   } catch (e) {}
   const panels = runtimeScene.getObjects('SmPanel');
-  if (panels[0]) { panels[0].hide(false); panels[0].setX(M); panels[0].setY(drawerTop); try { panels[0].setWidth(W - 2 * M); panels[0].setHeight((mode !== 'attack' && drawerOpen) ? Math.min(handleH + 4 + contentHNow + 12, H - 8 - drawerTop) : (H - 8 - drawerTop)); } catch (e) {} }
+  if (panels[0]) { panels[0].hide(mode !== 'browser' && mode !== 'attack'); panels[0].setX(M); panels[0].setY(drawerTop); try { panels[0].setWidth(W - 2 * M); panels[0].setHeight((mode !== 'attack' && drawerOpen) ? Math.min(handleH + 4 + contentHNow + 12, H - 8 - drawerTop) : (H - 8 - drawerTop)); } catch (e) {} }
   if (panels[1]) panels[1].hide(true);
   place('SmDraw', 0, 0, W, H);
   place('SmDrawTop', 0, 0, W, H);
@@ -494,11 +488,9 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     if (!o) return;
     o.hide(false);
     o.setX(x); o.setY(y);
-    try { o.setWidth(w); } catch (e) {}
-    try { o.setHeight(h); } catch (e) {}
+    try { o.setScale(1); o.setVerticalTextAlignment('top'); } catch (e) {}
     const b = o.getBehavior('Text');
-    try { b.setWrapping(true); b.setWrappingWidth(w); } catch (e) {}
-    try { b.setCharacterSize(fs); } catch (e) {}
+    try { o.setWrapping(true); o.setWrappingWidth(w); o.setCharacterSize(fs); o.setTextAlignment('left'); } catch (e) {}
     try { b.setText(wrapFit(t, w, h, fs)); } catch (e) {}
   };
   if (d) {
@@ -508,7 +500,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
       d.setOutlineColor(outline || fill); d.setOutlineSize(ow === undefined ? 1 : ow); d.setOutlineOpacity(255);
       d.drawRectangle(x, y, x + w, y + h);
     };
-    rect(dpX, dpY, dpW, dpH, '18;18;32', '120;110;160', 2);
+    rect(dpX, dpY, dpW, dpH, '20;39;46', '120;155;155', 2);
     if (drawerOpen && mode === 'browser' && gridH > 20) {
       for (let i = 0; i < listSkills.length; i++) {
         const sk = listSkills[i];
@@ -526,10 +518,10 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
         rect(cx, y0, cardW, y1 - y0, fill, outline, selected ? 2 : 1);
         if (t) {
           t.hide(false);
-          t.setX(cx + 4); t.setY(y0 + 4);
-          try { t.setWidth(cardW - 8); } catch (e) {}
-          try { t.setHeight(y1 - y0 - 8); } catch (e) {}
+          try { t.setScale(1); t.setWrapping(true); t.setWrappingWidth(cardW-16);
+            t.setTextAlignment('center'); t.setVerticalTextAlignment('top'); t.setCharacterSize(28); } catch (e) {}
           try { t.getBehavior('Text').setText(sk.name + '\n' + (sk.id === eq1 ? 'Equipped - Skill 1' : (sk.id === eq2 ? 'Equipped - Skill 2' : (mode === 'market' ? priceOf(sk.id) + ' SP' : 'Owned')))); } catch (e) {}
+          t.setPosition(cx+8,y0+Math.max(4,(cardH-t.getHeight())/2));
         }
       }
       for (let i = listSkills.length; i < 8; i++) vis('CardText' + (i + 1), false);
@@ -643,10 +635,10 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
       }
     }
   }
-  setT('TitleText', mode === 'stones' ? 'Skillstone Market' : (mode === 'inventory' ? 'Inventory' : (mode === 'fusion' ? 'Combine Skills' : (mode === 'spec' ? 'Specialization' : (mode === 'attack' ? 'Attack Manager' : 'Skill Manager')))));
+  setT('TitleText', mode === 'stones' ? 'Skillstone Market' : (mode === 'inventory' ? 'Inventory' : (mode === 'fusion' ? 'Combine Skills' : (mode === 'spec' ? 'Specialization' : (mode === 'attack' ? 'Basic Attack' : 'Skill Manager')))));
   setT('BtnBack', '< Back');
   setT('BtnMarket', 'Skillstones');
-  setT('BtnAttackMgr', 'Attack Manager');
+  setT('BtnAttackMgr', '');
   setT('DrawerHandle', attackCompact ? 'green=you  teal=range  orange=hit' : (drawerOpen ? 'v Skills' : '^ Skills'));
   setT('HeroNameText', heroName);
   let perkSuffix = '';
@@ -655,8 +647,11 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   centerText('TitleText', titleX, titleY, titleW, titleH);
   centerText('BtnBack', backX, backY, backW, hdrH);
   placeBtn('Back', backX, backY, backW, hdrH, true);
-  place('HeroNameText', nameX, nameY, nameW, nameH);
-  place('HeroSubText', nameX, subY, nameW, subH);
+  for(const [n,y,size] of [['HeroNameText',nameY,30],['HeroSubText',subY,22]]) {
+    const o=O(n);if(!o) continue;
+    o.hide(false);o.setScale(1);o.setWrapping(true);o.setWrappingWidth(nameW);
+    o.setTextAlignment('left');o.setVerticalTextAlignment('top');o.setCharacterSize(size);o.setPosition(nameX,y);
+  }
   place('PortraitBully', M, heroY, portS, portS);
   place('PortraitHobbyist', M, heroY, portS, portS);
   place('PortraitGrimoire', M, heroY, portS, portS);
@@ -664,7 +659,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   vis('PortraitHobbyist', heroId === 'hero_hobbyist');
   vis('PortraitGrimoire', heroId === 'hero_grimoire_reader');
   const sk1 = skillById(eq1), sk2 = skillById(eq2);
-  setT('SlotAttack', 'Basic Attack\n' + (weapon ? S(weapon, 'Name') : 'Unarmed'));
+  setT('SlotAttack', (hero ? S(hero, 'AttackName') : 'Jab') || 'Attack');
   setT('SlotSkill1', sk1 ? sk1.name : 'Empty');
   setT('SlotSkill2', sk2 ? sk2.name : 'Empty');
   setT('SlotBuff', buff ? S(buff, 'Name') : 'Empty');
@@ -675,13 +670,20 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     centerText(chipNames[i], cx, cy, chipW, chipH);
     placeBtn(chipNames[i], cx, cy, chipW, chipH, true);
   }
+  // The weapon is fixed for each hero. Its small label shares the attack
+  // slot, and hovering it exposes the weapon information below.
+  const attackChipW=chipW, miniH=Math.min(22,chipH/2), miniW=Math.min(150,attackChipW-12);
+  const mini={x:M+(attackChipW-miniW)/2,y:chipY+chipH-miniH-3,w:miniW,h:miniH};
+  const weaponHover=mx>=mini.x && mx<=mini.x+mini.w && my>=mini.y && my<=mini.y+mini.h;
+  const attackLabel=O('SlotAttack');
+  if(attackLabel) attackLabel.setY(chipY+1);
   centerText('BtnMarket', M, btnY, btnW3, btnH);
   placeBtn('Market', M, btnY, btnW3, btnH, true);
   centerText('BtnInventory', M + btnW3 + 6, btnY, btnW3, btnH);
   placeBtn('Inventory', M + btnW3 + 6, btnY, btnW3, btnH, true);
   setT('BtnInventory', 'Inventory');
-  centerText('BtnAttackMgr', M + 2 * (btnW3 + 6), btnY, btnW3, btnH);
-  placeBtn('AttackMgr', M + 2 * (btnW3 + 6), btnY, btnW3, btnH, true);
+  vis('BtnAttackMgr',false);
+  placeBtn('AttackMgr',0,0,0,0,false);
   centerText('DrawerHandle', M, drawerTop, W - 2 * M, handleH);
   vis('DrawerHandle', !attackWide);
   placeBtn('DrawerHandle', M, drawerTop, W - 2 * M, handleH, !attackWide);
@@ -691,20 +693,6 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     centerText('BtnEquip', actX, actY, actW, actH); vis('BtnEquip', true);
     placeBtn('Equip', actX, actY, actW, actH, true);
     setT('BtnEquip', 'Equip to ' + selSlot);
-  } else if (mode === 'attack') {
-    if (pendingWeapon && pendingWeapon !== weaponId) {
-      const half = Math.floor((actW - 6) / 2);
-      centerText('BtnConfirm', actX, actY, half, actH); vis('BtnConfirm', true);
-      placeBtn('Confirm', actX, actY, half, actH, true);
-      setT('BtnConfirm', 'Confirm');
-      centerText('BtnCancel', actX + half + 6, actY, actW - half - 6, actH); vis('BtnCancel', true);
-      placeBtn('Cancel', actX + half + 6, actY, actW - half - 6, actH, true);
-      setT('BtnCancel', 'Cancel');
-    } else {
-      centerText('BtnChangeWeapon', actX, actY, actW, actH); vis('BtnChangeWeapon', true);
-      placeBtn('ChangeWeapon', actX, actY, actW, actH, true);
-      setT('BtnChangeWeapon', weaponListOpen ? 'Close Weapon List' : 'Change Weapon');
-    }
   }
   const dirs = ['DirUp', 'DirDown', 'DirLeft', 'DirRight'];
   const dirLabels = ['AtkDirUp', 'AtkDirDown', 'AtkDirLeft', 'AtkDirRight'];
@@ -723,9 +711,9 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   if (mode === 'attack') {
     const wId = pendingWeapon || weaponId;
     const wDef = weapons.find(x => S(x, 'WeaponId') === wId) || weapon;
-    dName = S(wDef, 'Name');
-    dTags = S(wDef, 'AttackType') + ' - Range ' + N(wDef, 'AttackRange') + (B(wDef, 'RequiresLineOfSight') ? ' - Line of sight' : '');
-    dDesc = (hero ? S(hero, 'AttackName') : '') + ' - ' + (hero ? S(hero, 'AttackDescription') : '');
+    dName = hero ? S(hero,'AttackName') : 'Attack';
+    dTags = S(wDef,'Name')+' · '+S(wDef, 'AttackType') + ' · Range ' + N(wDef, 'AttackRange') + (B(wDef, 'RequiresLineOfSight') ? ' · Line of sight' : '');
+    dDesc = hero ? S(hero, 'AttackDescription') : '';
     dMech = 'Legend: green = you, teal = legal range, orange = tiles hit. Direction: ' + atkDir + '.';
   } else {
     const sk = skillById(selSkill);
@@ -749,6 +737,12 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
       dMech = mp.join(' - ');
     }
   }
+  if(weaponHover && weapon && !confirm) {
+    dName=S(weapon,'Name');
+    dTags='Weapon · '+S(weapon,'AttackType')+' · Range '+N(weapon,'AttackRange');
+    dDesc=S(weapon,'Description') || (hero ? S(hero,'AttackDescription') : '');
+    dMech='This hero’s available weapon.';
+  }
   const tTop = dpY + 8;
   const tW = dpW - 20;
   const tX = dpX + 10;
@@ -758,11 +752,11 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const bodyH = Math.max(0, bodyBottom - bodyTop);
   const descH = Math.floor(bodyH * 0.55);
   const mechH = bodyH - descH;
-  setWrapped('DetailName', dName, tX, tTop, tW, nameH2, 22);
-  setWrapped('DetailTags', dTags, tX, tTop + nameH2, tW, tagsH2, 14);
+  setWrapped('DetailName', dName, tX, tTop, tW, nameH2, 28);
+  setWrapped('DetailTags', dTags, tX, tTop + nameH2, tW, tagsH2, 20);
   if (bodyH >= 24) {
-    setWrapped('DetailDesc', dDesc, tX, bodyTop, tW, descH, 15);
-    setWrapped('DetailMech', dMech, tX, bodyTop + descH, tW, mechH, 14);
+    setWrapped('DetailDesc', dDesc, tX, bodyTop, tW, descH, 24);
+    setWrapped('DetailMech', dMech, tX, bodyTop + descH, tW, mechH, 20);
   } else {
     vis('DetailDesc', false);
     vis('DetailMech', false);
@@ -780,6 +774,27 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
     setT('BtnCancel', 'Cancel');
   } else {
     setWrapped('InfoText', feedback, tX, actY - 20, tW, 18, 12);
+  }
+  const miniDraw=O('SmDrawTop');
+  if(!confirm && ['browser','attack','inventory','stones','spec'].includes(mode) && miniDraw) {
+    miniDraw.setFillColor(weaponHover?'36;100;110':'29;54;64');miniDraw.setFillOpacity(255);
+    miniDraw.setOutlineColor('109;190;190');miniDraw.setOutlineSize(1);miniDraw.setOutlineOpacity(255);
+    miniDraw.drawRectangle(mini.x,mini.y,mini.x+mini.w,mini.y+mini.h);
+    const label=O('BtnAttackMgr');
+    if(label) {label.hide(false);label.setZOrder(21);label.setWidth(mini.w);
+      label.setScale(1);label.setWrapping(true);label.setWrappingWidth(mini.w);label.setVerticalTextAlignment('top');
+      label.setCharacterSize(18);label.setTextAlignment('center');label.setPosition(mini.x,mini.y);
+      setT('BtnAttackMgr',weapon ? S(weapon,'Name') : 'Unarmed');}
+    if(weaponHover && weapon) {
+      let tip=runtimeScene.__vaWeaponTip;
+      if(!tip) {tip=runtimeScene.createObject('CardText1');if(tip) {tip.setLayer('UI');tip.setZOrder(31);runtimeScene.__vaWeaponTip=tip;}}
+      const tw=Math.min(480,W-2*M), tx=Math.max(M,Math.min(W-M-tw,mini.x)), ty=chipY+chipH+4;
+      miniDraw.setFillColor('20;39;46');miniDraw.setOutlineColor('100;220;224');miniDraw.setOutlineSize(2);
+      miniDraw.drawRectangle(tx,ty,tx+tw,ty+100);
+      if(tip) {tip.hide(false);tip.setScale(1);tip.setWrapping(true);tip.setWrappingWidth(tw-20);
+        tip.setTextAlignment('left');tip.setVerticalTextAlignment('top');tip.setCharacterSize(24);
+        tip.getBehavior('Text').setText(S(weapon,'Name')+'\n'+S(weapon,'Description'));tip.setPosition(tx+10,ty+6);}
+    }
   }
 };
 gdjs.SkillManagerCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) {
@@ -1282,12 +1297,11 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
     o.hide(!visible);
     if (!visible) return;
     o.setX(x); o.setY(y);
-    try { o.setWidth(w); } catch (e) {}
-    try { o.setHeight(h); } catch (e) {}
+    o.setSize(w,h);
   };
-  const centerText = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.setX(x); try { o.setWidth(w); } catch (e) {} const th = o.getHeight() || 0; o.setY(y + Math.max(0, (h - th) / 2)); };
+  const centerText = (n, x, y, w, h) => { const o = O(n); if (!o) return; o.hide(false); o.setX(x); try { o.setWrapping(true); o.setWrappingWidth(w); o.setTextAlignment('center'); o.setVerticalTextAlignment('top'); o.setCharacterSize(Math.min(32,Math.floor(h*0.58))); } catch (e) {} const th = o.getHeight() || 0; o.setY(y + Math.max(0, (h - th) / 2)); };
   const setZ = (n, z) => { const o = O(n); if (o) { try { o.setZOrder(z); } catch (e) {} } };
-  const setBox = (n, t, x, y, w, h) => { const o = O(n); if (!o) return; o.hide(false); o.setX(x); o.setY(y); try { o.setWidth(w); } catch (e) {} try { o.setHeight(h); } catch (e) {} try { o.getBehavior('Text').setText(t); } catch (e) {} };
+  const setBox = (n, t, x, y, w, h) => { const o = O(n); if (!o) return; o.hide(false); try { o.setWrapping(true); o.setWrappingWidth(w); o.setTextAlignment('left'); o.setVerticalTextAlignment('top'); o.setCharacterSize(n==='DetailName'?34:24); } catch (e) {} try { o.getBehavior('Text').setText(t); } catch (e) {} o.setPosition(x,y); };
 
   let mode = sv.get('SmPanelMode').getAsString();
   const VI = runtimeScene.getGame().__vi;
@@ -1295,25 +1309,26 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
     const pv = VI.pendingReveal();
     const d = O('SmDraw');
     const dt = O('SmDrawTop');
-    const M = Math.max(12, Math.floor((W - Math.min(W, 1000)) / 2));
+    const M = Math.max(12, Math.floor((W - Math.min(W, 1800)) / 2));
     const smallH = H < 800;
-    const hdrY = 8, hdrH = smallH ? 48 : 56;
+    const hdrY = 8, hdrH = smallH ? 48 : 72;
     const heroY = hdrY + hdrH + 6;
-    const portS = smallH ? 44 : 56;
+    const portS = smallH ? 44 : 72;
     const chipY = heroY + portS + 6;
     const chipGap = 6;
     const narrow = W < 520;
     const chipCols = narrow ? 2 : 4;
     const chipW = Math.floor((W - 2 * M - (chipCols - 1) * chipGap) / chipCols);
-    const chipH = narrow ? 40 : 48;
+    const chipH = narrow ? 40 : (smallH ? 48 : 64);
     const chipRows = narrow ? 2 : 1;
     const chipBlockH = chipRows * chipH + (chipRows - 1) * chipGap;
     const btnY = chipY + chipBlockH + 6;
-    const btnH = smallH ? 42 : 48;
+    const btnH = smallH ? 42 : 60;
     const detailY = btnY + btnH + 6;
-    const dpX = M, dpY = detailY, dpW = W - 2 * M;
-    const dpH = smallH ? Math.round(H * 0.18) : Math.round(H * 0.26);
-    const gridX = M, gridY = dpY + dpH + 8, gridW = W - 2 * M;
+    const splitInventory=mode==='inventory' && W-2*M>=700;
+    const dpX = M, dpY = detailY, dpW = splitInventory?Math.floor((W-2*M-12)*0.42):W - 2 * M;
+    const dpH = splitInventory?H-8-dpY:(smallH ? Math.round(H * 0.18) : Math.round(H * 0.26));
+    const gridX = splitInventory?dpX+dpW+12:M, gridY = splitInventory?dpY+44:dpY + dpH + 8, gridW = splitInventory?W-M-gridX:W - 2 * M;
     const gridH = Math.max(0, H - 8 - gridY);
     const hot = [];
     const addHot = (id, x, y, w, h) => { if (w > 0 && h > 0) hot.push({ id, x, y, w, h }); };
@@ -1374,7 +1389,7 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
     const gap = 8;
     const cardW = Math.floor((gridW - (cols - 1) * gap) / cols);
     const cardH = smallH ? 56 : 84;
-    const rowH = smallH ? 40 : 56, rowGap = 6;
+    const rowH = splitInventory ? (smallH?52:70) : (smallH ? 40 : 56), rowGap = 8;
     if (!pv.Active && mode === 'stones') {
       for (let i = 0; i < cats.length; i++) {
         const col = i % cols, row = Math.floor(i / cols);
@@ -1410,7 +1425,7 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
       for (let i = 0; i < specList.length; i++) addHot('SpecPath' + i, gridX, gridY + 52 + i * (rowH + rowGap), gridW, rowH);
     }
     const actH = 40;
-    const actY = dpY + dpH - actH - 8;
+    const actY = splitInventory?dpY+160:dpY + dpH - actH - 8;
     const actX = dpX + 10, actW = dpW - 20;
     let act1 = '', act2 = '', act3 = '';
     if (!pv.Active && !dialog) {
@@ -1590,7 +1605,8 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
     } else if (mode === 'stones' || mode === 'inventory' || mode === 'fusion' || mode === 'spec') {
       if (d) {
         d.clear();
-        rect(dpX, dpY, dpW, dpH, '18;18;32', '120;110;160', 2);
+        rect(dpX, dpY, dpW, dpH, '20;39;46', '120;155;155', 2);
+        if(splitInventory) rect(gridX,dpY,gridW,H-8-dpY,'20;39;46','120;155;155',2);
         if (mode === 'stones') {
           for (let i = 0; i < cats.length; i++) {
             const col = i % cols, row = Math.floor(i / cols);
@@ -1636,14 +1652,27 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
           }
           for (let i = heroes.length + specList.length; i < 8; i++) vis('CardText' + (i + 1), false);
         } else {
+          if(splitInventory) {
+            let heading=runtimeScene.__vaInvHeading;
+            if(!heading) {
+              heading=runtimeScene.createObject('CardText1');
+              if(heading) {heading.setLayer('UI'); heading.setZOrder(6); runtimeScene.__vaInvHeading=heading;}
+            }
+            if(heading) {
+              heading.hide(false);heading.setWrapping(true);heading.setWrappingWidth(gridW-24);
+              heading.setTextAlignment('left');heading.setVerticalTextAlignment('top');heading.setCharacterSize(30);
+              heading.getBehavior('Text').setText('Items & learned skills');
+              heading.setPosition(gridX+12,dpY+6);
+            }
+          }
           for (let i = 0; i < items.length; i++) {
             const cy = gridY + i * (rowH + rowGap) - invScroll;
             const t = O('CardText' + (i + 1));
             if (cy + rowH <= gridY || cy >= gridY + gridH) { if (t) t.hide(true); continue; }
             const y0 = Math.max(cy, gridY), y1 = Math.min(cy + rowH, gridY + gridH);
             const sel = (items[i].key === invSel);
-            rect(gridX, y0, gridW, y1 - y0, sel ? '70;60;110' : '28;28;48', sel ? '230;200;120' : '90;86;120', sel ? 2 : 1);
-            if (t) { t.hide(false); t.setX(gridX + 8); t.setY(y0 + 6); try { t.setWidth(gridW - 16); } catch (e) {} try { t.setHeight(y1 - y0 - 12); } catch (e) {} try { t.getBehavior('Text').setText(items[i].name + '  x' + items[i].qty); } catch (e) {} }
+            rect(gridX, y0, gridW, y1 - y0, sel ? '27;79;88' : '29;49;57', sel ? '100;220;224' : '80;115;120', sel ? 2 : 1);
+    if (t) { t.hide(false); try { t.setScale(1); t.setWrapping(true); t.setWrappingWidth(gridW-32); t.setTextAlignment('left'); t.setVerticalTextAlignment('top'); t.setCharacterSize(30); } catch (e) {} try { t.getBehavior('Text').setText(items[i].name + '  x' + items[i].qty); } catch (e) {} t.setPosition(gridX+16,y0+10); }
           }
           for (let i = items.length; i < 8; i++) vis('CardText' + (i + 1), false);
         }
@@ -1996,10 +2025,10 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     const ids = st.chain.slice();
     const smallH = H < 800;
     const narrow = W < 520;
-    const M = Math.max(12, Math.floor((W - Math.min(W, 1000)) / 2));
+    const M = Math.max(12, Math.floor((W - Math.min(W, 1800)) / 2));
     const hdrH = smallH ? 48 : 56;
-    const detailY = 8 + hdrH + 6 + (smallH ? 44 : 56) + 6 + (narrow ? 86 : 48) + 6 + (smallH ? 42 : 48) + 6;
-    const topH = smallH ? Math.round(H * 0.18) : Math.round(H * 0.26);
+    const detailY = hdrH + 20;
+    const topH = Math.round(H * (smallH ? 0.34 : 0.32));
     let leftX = M, leftY = detailY, leftW, leftH = topH;
     let listX, listY, listW, listH;
     if (narrow) {
@@ -2012,9 +2041,9 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     const prevX = M, prevW = W - 2 * M;
     const prevY = (narrow ? listY + listH : detailY + topH) + 8;
     const prevH = Math.max(120, H - 8 - prevY);
-    const listHeadH = 28, listFootH = 32;
+    const listHeadH = 42, listFootH = 40;
     const listViewX = listX + 4, listViewY = listY + listHeadH, listViewW = listW - 8, listViewH = Math.max(40, listH - listHeadH - listFootH);
-    const rowH2 = Math.max(30, Math.round((smallH ? 40 : 56) * zoom));
+    const rowH2 = Math.max(38, Math.round((smallH ? 48 : 60) * zoom));
     const sources = [];
     for (const dd of VI.defs()) if (VI.isOriginalSingle(dd.id) && VI.isLearned(heroId, dd.id)) sources.push(dd);
     sources.sort((x, y) => x.name.localeCompare(y.name));
@@ -2024,7 +2053,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     const maxScroll = Math.max(0, contentH - listViewH);
     if (st.scroll > maxScroll) st.scroll = maxScroll;
     if (st.scroll < 0) st.scroll = 0;
-    const tlH = 58;
+    const tlH = 76;
     const gridPanelH = Math.max(60, prevH - tlH - 30);
     const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
     const R = {
@@ -2037,10 +2066,10 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       rename: { x: leftX + leftW - 84, y: leftY + 4, w: 76, h: 24 },
       combine: { x: leftX + 8, y: leftY + leftH - 44, w: Math.floor((leftW - 20) / 2), h: 36 },
       reset: { x: leftX + 12 + Math.floor((leftW - 20) / 2), y: leftY + leftH - 44, w: Math.floor((leftW - 20) / 2), h: 36 },
-      dirUp: { x: prevX + prevW - 196, y: prevY + 4, w: 44, h: 24 },
-      dirDown: { x: prevX + prevW - 148, y: prevY + 4, w: 44, h: 24 },
-      dirLeft: { x: prevX + prevW - 100, y: prevY + 4, w: 44, h: 24 },
-      dirRight: { x: prevX + prevW - 52, y: prevY + 4, w: 44, h: 24 }
+      dirUp: { x: prevX + prevW - 268, y: prevY + 4, w: 62, h: 30 },
+      dirDown: { x: prevX + prevW - 202, y: prevY + 4, w: 62, h: 30 },
+      dirLeft: { x: prevX + prevW - 136, y: prevY + 4, w: 62, h: 30 },
+      dirRight: { x: prevX + prevW - 70, y: prevY + 4, w: 62, h: 30 }
     };
     const im = game.getInputManager();
     let px = null, py = null, pressed = false;
@@ -2145,40 +2174,46 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       d.setOutlineColor(outline || fill); d.setOutlineSize(ow === undefined ? 1 : ow); d.setOutlineOpacity(255);
       d.drawRectangle(x, y, x + w, y + h);
     };
-    const setBox = (n, t, x, y, w, h) => { const o = O(n); if (!o) return; o.hide(false); o.setX(x); o.setY(y); try { o.setWidth(w); } catch (e) {} try { o.setHeight(h); } catch (e) {} try { o.getBehavior('Text').setText(t); } catch (e) {} };
+    const setBox = (n, t, x, y, w, h) => { const o = O(n); if (!o) return; o.hide(false); try { o.setScale(1); o.setWrapping(true); o.setWrappingWidth(w); o.setVerticalTextAlignment('top'); o.setTextAlignment('left'); o.setCharacterSize(n==='DetailName'?28:22); } catch (e) {} try { o.getBehavior('Text').setText(t); } catch (e) {} o.setPosition(x,y); };
     const btnByTarget = (t) => {
       for (const o of runtimeScene.getObjects('long_button')) { try { if (o.getVariables().get('Target').getAsString() === t) return o; } catch (e) {} }
       for (const o of runtimeScene.getObjects('short_button')) { try { if (o.getVariables().get('Target').getAsString() === t) return o; } catch (e) {} }
       return null;
     };
-    const placeBtn = (t, x, y, w, h, visible) => { const o = btnByTarget(t); if (!o) return; o.hide(!visible); if (!visible) return; o.setX(x); o.setY(y); try { o.setWidth(w); } catch (e) {} try { o.setHeight(h); } catch (e) {} };
+    const placeBtn = (t, x, y, w, h, visible) => { const o = btnByTarget(t); if (!o) return; o.hide(!visible); if (!visible) return; o.setPosition(x,y); o.setSize(w,h); };
     for (const n of ['SlotAttack', 'SlotSkill1', 'SlotSkill2', 'SlotBuff', 'BtnMarket', 'BtnInventory', 'BtnAttackMgr', 'DrawerHandle', 'HeroNameText', 'HeroSubText', 'PortraitBully', 'PortraitHobbyist', 'PortraitGrimoire', 'InfoText']) vis(n, false);
     const grassTiles = runtimeScene.getObjects('GrassTile');
     for (let gi = 1; gi < grassTiles.length; gi++) grassTiles[gi].hide(true);
     if (grassTiles[0]) grassTiles[0].hide(true);
     setT('TitleText', 'Combine Skills');
-    const back = O('BtnBack'); if(back) { back.hide(false); back.setPosition(R.back.x,R.back.y); setT('BtnBack','< Inventory'); }
+    const back = O('BtnBack'); if(back) { back.hide(false); back.setPosition(R.back.x,R.back.y); back.setWidth(R.back.w); back.setTextAlignment('center'); back.setCharacterSize(26); back.setY(R.back.y+Math.max(0,(R.back.h-back.getHeight())/2)); setT('BtnBack','< Inventory'); }
     placeBtn('Back',R.back.x,R.back.y,R.back.w,R.back.h,true);
     if (d) d.clear();
     let slot = 0;
     const cardText = (t, x, y, w, h) => {
       slot++;
-      if (slot > 12) return;
-      const o = O('CardText' + slot);
+      const extra=runtimeScene.__vaFusionTexts ||= [];
+      if(slot>12 && !extra[slot-13]) {
+        const created=runtimeScene.createObject('CardText1');
+        if(created) {created.setLayer('UI');created.setZOrder(6);extra[slot-13]=created;}
+      }
+      const o = slot<=12?O('CardText' + slot):extra[slot-13];
       if (!o) return;
       o.hide(false); o.setX(x); o.setY(y);
-      try { o.setWidth(w); } catch (e) {} try { o.setHeight(h); } catch (e) {}
+      try { o.setScale(1); o.setWrapping(true); o.setWrappingWidth(w); o.setVerticalTextAlignment('top');
+        o.setTextAlignment('center'); o.setCharacterSize(h<20?18:24); } catch (e) {}
       try { o.getBehavior('Text').setText(t); } catch (e) {}
+      o.setPosition(x,y);
     };
     const defLine = (label, id) => {
       if (!id) return label + ': - empty -';
       const dd = VI.defById(id);
       const ct = VI.chargeTypeOf(id);
       const lv = VI.masteryOf(heroId, id).Level;
-      return label + ': ' + (dd ? dd.name : id) + ' [' + (dd ? dd.tags.join('+') : '') + ']' + (ct !== 'None' ? ' - ' + ct + ' charge' : '') + ' - Lv' + lv + ' - copies x' + VI.totalCopies(heroId, id) + ' (' + VI.copyCount(id) + ' shared + ' + VI.stashCount(heroId, id) + ' stash)';
+      return label + ': ' + (dd ? dd.name : id) + ' · Lv ' + lv + (ct !== 'None' ? ' · ' + ct : '');
     };
     const heading = !A ? 'Tap a skill to combine with' : (!B ? 'Select a skill to combine it with' : 'Combine Skills');
-    rect(leftX, leftY, leftW, leftH, '18;18;32', '120;110;160', 2);
+    rect(leftX, leftY, leftW, leftH, '20;39;46', '120;155;155', 2);
     rect(leftX + 8, leftY + 34, leftW - 16, 30, '28;28;48', '90;86;120', 1);
     rect(leftX + 8, leftY + 68, leftW - 16, 30, '28;28;48', '90;86;120', 1);
     if (C) rect(leftX + 8, leftY + 102, leftW - 16, 30, '28;28;48', '90;86;120', 1);
@@ -2208,7 +2243,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     cardText('Reset', R.reset.x + 4, R.reset.y + 8, R.reset.w - 8, 22);
     rect(R.rename.x, R.rename.y, R.rename.w, R.rename.h, '50;45;65', '120;110;160', 1);
     cardText('Rename', R.rename.x + 4, R.rename.y + 4, R.rename.w - 8, 16);
-    rect(listX, listY, listW, listH, '18;18;32', '120;110;160', 2);
+    rect(listX, listY, listW, listH, '20;39;46', '120;155;155', 2);
     cardText(sources.length ? 'Learned skills' : 'No learned single-tag skills', listX + 8, listY + 5, listW - 110, 20);
     rect(R.zoomOut.x, R.zoomOut.y, R.zoomOut.w, R.zoomOut.h, '50;45;65', '120;110;160', 1);
     cardText('-', R.zoomOut.x + 10, R.zoomOut.y + 2, 12, 18);
@@ -2222,13 +2257,13 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       const src = sources[i];
       const pre = src.id === A ? 'A: ' : (src.id === B ? 'B: ' : (src.id === C ? 'C: ' : ''));
       const sel = pre !== '';
-      rect(listViewX, y0, listViewW, y1 - y0, sel ? '70;60;110' : '28;28;48', sel ? '230;200;120' : '90;86;120', sel ? 2 : 1);
+      rect(listViewX, y0, listViewW, y1 - y0, sel ? '27;79;88' : '29;49;57', sel ? '100;220;224' : '80;115;120', sel ? 2 : 1);
       const ct = VI.chargeTypeOf(src.id);
       cardText(pre + src.name + ' [' + src.tags.join('+') + ']' + (ct !== 'None' ? ' ' + ct : '') + ' Lv' + VI.masteryOf(heroId, src.id).Level + ' x' + VI.totalCopies(heroId, src.id), listViewX + 8, y0 + 4, listViewW - 16, Math.max(16, y1 - y0 - 8));
     }
     rect(R.center.x, R.center.y, R.center.w, R.center.h, '50;45;65', '120;110;160', 1);
     cardText('Center Selection', R.center.x + 4, R.center.y + 5, R.center.w - 8, 20);
-    rect(prevX, prevY, prevW, prevH, '18;18;32', '120;110;160', 2);
+    rect(prevX, prevY, prevW, prevH, '20;39;46', '120;155;155', 2);
     const DV = { Up: [0, -1], Down: [0, 1], Left: [-1, 0], Right: [1, 0] }[dir];
     const perp = [-DV[1], DV[0]];
     const rot = (dx, dy) => { if (dir === 'Right') return [-dy, dx]; if (dir === 'Down') return [-dx, -dy]; if (dir === 'Left') return [dy, -dx]; return [dx, dy]; };
@@ -2314,7 +2349,13 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
         tok.setY(hp[1] + cell / 2 - (tok.getHeight() || cell) / 2);
       } else tok.hide(true);
     }
-    const dirBtn = (r, label, active) => { rect(r.x, r.y, r.w, r.h, active ? '120;90;30' : '50;45;65', active ? '230;200;120' : '120;110;160', 1); cardText(label, r.x + 4, r.y + 4, r.w - 8, 16); };
+    const dirBtn = (r, label, active) => {
+      rect(r.x,r.y,r.w,r.h,active?'27;79;88':'29;49;57',active?'100;220;224':'80;115;120',1);
+      const o=O('AtkDir'+label);
+      if(o) {o.hide(false);o.setScale(1);o.setWrapping(true);o.setWrappingWidth(r.w);
+        o.setTextAlignment('center');o.setVerticalTextAlignment('top');o.setCharacterSize(18);
+        o.getBehavior('Text').setText(label);o.setPosition(r.x,r.y+4);o.setZOrder(6);}
+    };
     dirBtn(R.dirUp, 'Up', dir === 'Up');
     dirBtn(R.dirDown, 'Down', dir === 'Down');
     dirBtn(R.dirLeft, 'Left', dir === 'Left');
@@ -2330,7 +2371,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     const tlY = prevY + prevH - tlH - 4;
     cardText(turns.length ? 'Timeline (drag)' : 'Timeline', prevX + 8, tlY - 20, 160, 16);
     let tlX = prevX + 8 - st.tlScroll;
-    const boxW = 118, boxH = 36, boxGap = 10;
+    const boxW = 210, boxH = 40, boxGap = 10;
     let tlTotalW = 0;
     for (const t of turns) {
       cardText('Turn ' + t.turn, tlX, tlY + 2, 60, 16);
@@ -2339,7 +2380,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       const chargedHere = slots.some(s => s.role === 'start');
       if (chargedHere) {
         rect(tlX, tlY + 18, boxW, boxH, '40;32;20', '255;170;60', 2);
-        cardText('\u26a1 CP1 Charging', tlX + 6, tlY + 28, boxW - 12, 16);
+        cardText('Charging', tlX + 6, tlY + 28, boxW - 12, 16);
         tlX += boxW + boxGap;
         rect(tlX, tlY + 18, boxW, boxH, '28;28;48', '90;86;120', 1);
         tlX += boxW + boxGap;
@@ -2353,7 +2394,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
         if (isRel && s.id === 'skill_sucker_punch') {
           for (let k = -1; k <= 1; k++) rect(tlX + 44 + k * 12, tlY + 24, 10, 10, '70;130;255', '70;130;255', 1, 220);
         }
-        const cpLbl = s.role === 'start' ? ' CP1' : (s.role === 'release' ? ' CP2' : '');
+        const cpLbl = '';
         cardText(nm + ' ' + s.role + cpLbl, tlX + 4, tlY + 40, boxW - 8, 14);
         tlX += boxW + boxGap;
       }
@@ -2362,6 +2403,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     const tlMax = Math.max(0, tlTotalW - (prevW - 16));
     if (st.tlScroll > tlMax) st.tlScroll = tlMax;
     for (let i = slot + 1; i <= 12; i++) vis('CardText' + i, false);
+    for(let i=Math.max(0,slot-12);i<(runtimeScene.__vaFusionTexts||[]).length;i++) runtimeScene.__vaFusionTexts[i]?.hide(true);
     for (const t of ['Equip', 'Buy', 'ChangeWeapon', 'Confirm', 'Cancel']) placeBtn(t, 0, 0, 0, 0, false);
     for (const n of ['BtnEquip', 'BtnBuy', 'BtnChangeWeapon', 'BtnConfirm', 'BtnCancel']) vis(n, false);
     if (st.dlg) {

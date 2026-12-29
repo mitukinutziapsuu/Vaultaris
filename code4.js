@@ -26951,6 +26951,7 @@ gdjs.BattleCode.userFunc0x5c9add8(runtimeScene);
 };
 
 gdjs.BattleCode.func = function(runtimeScene) {
+VaultarisExportUi.ensureHeroWeapon(runtimeScene.getGame());
 runtimeScene.getOnceTriggers().startNewFrame();
 
 gdjs.BattleCode.GDTitleTextObjects1.length = 0;

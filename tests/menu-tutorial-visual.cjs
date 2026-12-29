@@ -37,6 +37,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     const send=(method,params={})=>new Promise((resolve,reject)=>{let n=++id;pending.set(n,{resolve,reject});socket.send(JSON.stringify({id:n,method,params}));});
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
     await send('Runtime.enable');await send('Page.enable');
+    if(process.env.VA_MENU_PORTRAIT) await send('Emulation.setDeviceMetricsOverride',{width:847,height:827,deviceScaleFactor:1,mobile:false});
     await send('Page.navigate',{url:'http://127.0.0.1:'+port+'/?test=1'});
     let ready=false;
     for(let n=0;n<240;n++){
@@ -61,6 +62,64 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     const bounds=await evaluate(`(()=>{const u=__vaultarisGame.getSceneStack().getCurrentScene().getLayer('UI');return {w:u.getCameraWidth(),h:u.getCameraHeight(),l:u.getCameraX()-u.getCameraWidth()/2,t:u.getCameraY()-u.getCameraHeight()/2};})()`);
     const M=Math.max(12,Math.floor((bounds.w-Math.min(bounds.w,1800))/2));
     const hdr=bounds.h<800?48:56;
+    const clickTarget=async target=>{
+      const p=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),
+        o=[...s.getObjects('long_button'),...s.getObjects('short_button')].find(o=>!o.isHidden()&&o.getVariables().get('Target').getAsString()===${JSON.stringify(target)});
+        return o && [o.getX()+o.getWidth()/2,o.getY()+o.getHeight()/2];})()`);
+      if(!p) throw Error('Missing visible target '+target);
+      await click(...p);
+    };
+    const move=async (x,y)=>{
+      const p=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),p=s.getLayer('UI').convertInverseCoords(${x},${y}),b=document.querySelector('canvas').getBoundingClientRect();return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});await sleep(350);
+    };
+    const heroChecks=[];
+    for(const [hero,weapon,attack] of [
+      ['hero_bully','unarmed','Jab'],
+      ['hero_hobbyist','stone','Silicon Crystal Accelaration'],
+      ['hero_grimoire_reader','grimoire','Book Slap']
+    ]) {
+      await evaluate(`__vaultarisGame.getVariables().get('SelectedHeroId').setString(${JSON.stringify(hero)});true`);
+      await sleep(500);
+      const state=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=__vaultarisGame.getVariables(),
+        text=n=>s.getObjects(n)[0].getBehavior('Text').getText();
+        return [v.get('EquippedWeaponId').getAsString(),text('SlotAttack'),text('BtnAttackMgr')];})()`);
+      if(state[0]!==weapon || state[1]!==attack || state[2].toLowerCase()!==weapon) throw Error('Hero attack mismatch '+JSON.stringify(state));
+      heroChecks.push(state);
+      await shot('vaultaris-'+hero);
+      const mini=await evaluate(`(()=>{const o=__vaultarisGame.getSceneStack().getCurrentScene().getObjects('BtnAttackMgr')[0];return [o.getX()+o.getWrappingWidth()/2,o.getY()+8];})()`);
+      await move(...mini);
+      const hoverName=await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getObjects('DetailName')[0].getBehavior('Text').getText()");
+      if(hoverName.toLowerCase()!==weapon) throw Error('Weapon hover failed '+hero+': '+hoverName);
+    }
+    await evaluate("__vaultarisGame.getVariables().get('SelectedHeroId').setString('hero_bully');true");
+    await move(M+5,bounds.h-10);
+    await sleep(500);
+    console.log('Hero attack slots',JSON.stringify(heroChecks));
+    await clickTarget('Inventory');
+    await shot('vaultaris-inventory');
+    await clickTarget('Buy');
+    await sleep(1000);
+    await shot('vaultaris-combine');
+    const combineMode=await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('SmPanelMode').getAsString()");
+    if(combineMode!=='fusion2') throw Error('Combine did not open: '+combineMode);
+    const sourcePos=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),o=s.getObjects('CardText1').find(x=>!x.isHidden() && x.getBehavior('Text').getText().includes('[Attack]')) ||
+      Array.from({length:12},(_,i)=>s.getObjects('CardText'+(i+1))[0]).find(x=>x&&!x.isHidden()&&x.getBehavior('Text').getText().includes('[Attack]'));
+      return o && [o.getX()+o.getWrappingWidth()/2,o.getY()+12];})()`);
+    if(!sourcePos) throw Error('No visible combine source');
+    await click(...sourcePos);
+    if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('SmFusionA').getAsString()")) throw Error('Combine source did not select');
+    await shot('vaultaris-combine-selected');
+    await clickTarget('Back');
+    await sleep(500);
+    if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('SmPanelMode').getAsString()")!=='inventory') throw Error('Combine Back failed');
+    const itemPos=await evaluate(`(()=>{const o=__vaultarisGame.getSceneStack().getCurrentScene().getObjects('CardText1')[0];return [o.getX()+25,o.getY()+20];})()`);
+    await click(...itemPos);
+    const selectedItem=await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('SmInvSel').getAsString()");
+    if(!selectedItem) throw Error('Inventory item click did not select a skill');
+    await shot('vaultaris-inventory-selected');
+    if(process.env.VA_MENU_ONLY) return;
+    await go('SkillManager');
     await click(M+75,32);
     const sceneName=await evaluate('__vaultarisGame.getSceneStack().getCurrentScene().getName()');
     if(sceneName!=='CharacterMenu') throw Error('Skill Manager Back did not return on first click');

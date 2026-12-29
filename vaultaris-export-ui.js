@@ -1,6 +1,12 @@
 /* Runtime-only UI adapter for the HTML5 export. The editable GDevelop project
    remains the source of truth for editor behaviors and events. */
 globalThis.VaultarisExportUi = (() => {
+  function ensureHeroWeapon(game) {
+    const v=game.getVariables(), hero=v.get('SelectedHeroId').getAsString();
+    const id=({hero_bully:'unarmed',hero_hobbyist:'stone',hero_grimoire_reader:'grimoire'})[hero] || 'unarmed';
+    if(v.get('EquippedWeaponId').getAsString()!==id) v.get('EquippedWeaponId').setString(id);
+    return id;
+  }
   const root = 'assets/Buttons_batch2/';
   const actions = ['BtnMelee','BtnRanged','BtnSkill','BtnBuff'];
   const pointer = scene => {
@@ -513,5 +519,5 @@ globalThis.VaultarisExportUi = (() => {
       }
     }
   }
-  return {battle, utilityButtons, buttonTexture, primeButtonTextures, tutorialFocus, overButton, overAction, actionHit, isOverCombatUI, flashFeedback, attackPreview};
+  return {battle, utilityButtons, buttonTexture, primeButtonTextures, tutorialFocus, ensureHeroWeapon, overButton, overAction, actionHit, isOverCombatUI, flashFeedback, attackPreview};
 })();
