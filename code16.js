@@ -1074,12 +1074,26 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
   let sel = Math.round(sv.get('AlmSelIndex').getAsNumber() || 0);
   if (unlocked.length === 0) sel = -1;
   else if (sel < 0 || sel >= unlocked.length) sel = 0;
-  const keyNow = unlocked.join(',') + '|' + sel + '|' + Math.round(behW) + '|' + Math.round(mechW);
+  const keyNow = unlocked.join(',') + '|' + sel + '|' + Math.round(behW) + '|' + Math.round(mechW) + '|' + disc.join(',');
   if (keyNow !== st.lastKey) {
     st.lastKey = keyNow;
     if (sel !== st.lastSel) { sv.get('AlmBehScrollPx').setNumber(0); sv.get('AlmMechScrollPx').setNumber(0); st.lastSel = sel; }
     if (sel >= 0) {
       const id = unlocked[sel];
+      if (VaultarisWaterBehaviors.row(id)) {
+        let range = 4;
+        const defs = gv.get('EnemyDefinitions');
+        for (let i = 0; i < defs.getChildrenCount(); i++) {
+          const d = defs.getChildAt(i);
+          if (d.hasChild('Id') && d.getChild('Id').getAsString() === id) {
+            if (d.hasChild('DetectRange')) range = Math.round(d.getChild('DetectRange').getAsNumber()) || 4;
+            break;
+          }
+        }
+        const view = VaultarisWaterBehaviors.view(id, disc, range);
+        st.behLines = wrapLines(view.behaviors.length ? view.behaviors : ['None discovered yet.'], Math.max(8, Math.floor((behW - 2 * P - 18) / 12)));
+        st.mechLines = wrapLines(view.mechanics.length ? view.mechanics : ['Observe this enemy to reveal its mechanics.'], Math.max(8, Math.floor((mechW - 2 * P - 18) / 12)));
+      } else {
       const bl = [];
       let anyB = false;
       for (const b of disc) { if (BEH[b] && mineE(b, entries[sel])) { bl.push('- ' + BEH[b][0] + ': ' + BEH[b][1]); anyB = true; } }
@@ -1110,6 +1124,7 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
       }
       if (!ml2.length) ml2.push('No mechanics discovered yet.', 'Observe this enemy in the wilds or in battle to reveal how it works.');
       st.mechLines = wrapLines(ml2, Math.max(8, Math.floor((mechW - 2 * P - 18) / 12)));
+      }
     } else { st.behLines = wrapLines(['No behaviors discovered yet.'], Math.max(8, Math.floor((behW - 2 * P - 18) / 12))); st.mechLines = wrapLines(['Defeat an enemy to reveal its mechanics.'], Math.max(8, Math.floor((mechW - 2 * P - 18) / 12))); }
   }
   const toUI = (x, y) => { const out = [x, y]; try { ui.convertCoords(x, y, 0, out); } catch (e) {} return out; };

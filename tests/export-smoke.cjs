@@ -90,6 +90,10 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     }
     await clickAction(0);
     console.log('Real action-button pointer checks passed');
+    if(process.env.VA_CAPTURE) {
+      const shot=await send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(process.env.VA_CAPTURE,Buffer.from(shot.data,'base64'));
+    }
     // Flailing Punch must charge, lock every other action, and accept a new
     // tile for its release. Use actual pointer events for the UI and board.
     const clickAt=async expression=>{
@@ -173,6 +177,11 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
           flags:['ActionCommitted','CombatSettingsOpen','BossPopOpen','TutModalOpen','Hz_InputLocked'].map(k=>[k,v.get(k).getAsBoolean()])};})()`);
       throw Error('CP2 target not locked '+JSON.stringify({picked,debug,tilePoint}));
     }
+    const cp2Confirm=await evaluate(confirmPoint);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...cp2Confirm});
+    await sleep(250);
+    if(!await evaluate("(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();return !!s.__vaHoverPreview && !s.__vaHoverPreview.isHidden();})()"))
+      throw Error('Selected attack preview disappeared over Commit');
     await clickAt(confirmPoint);
     const released=await evaluate(`(()=>{const v=__vaultarisGame.getSceneStack().getCurrentScene().getVariables();
       return {state:v.get('BattleState').getAsString(),attack:v.get('CommittedAttackId').getAsString(),
@@ -403,6 +412,39 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('NpcDialogueOpen').getAsBoolean()"))
       throw Error('Talk popup did not open dialogue');
     console.log('Level 11 Talk popup pointer check passed');
+    await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables(),g=__vaultarisGame.getVariables();
+      v.get('NpcDialogueOpen').setBoolean(false);
+      const make=(x,y)=>{const o=s.createObject('EnemyBatch4'),q=o.getVariables();
+        q.get('EnemyId').setString('enemy_saltfinskipper');q.get('GX').setNumber(x);q.get('GY').setNumber(y);return o;};
+      make(8,8);make(9,8);
+      g.get('SnapEnemyId').setString('enemy_saltfinskipper');g.get('SnapEnemyGX').setNumber(8);
+      g.get('SnapEnemyGY').setNumber(8);g.get('EncounterResult').setString('victory');
+      v.get('AdvCombatActive').setBoolean(true);
+      gdjs.AdventureCode.userFunc0x280d168(s);return true;})()`);
+    await sleep(500);
+    const removal=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      return s.getObjects('EnemyBatch4').filter(o=>o.getVariables().get('EnemyId').getAsString()==='enemy_saltfinskipper')
+        .map(o=>[o.getVariables().get('GX').getAsNumber(),o.getVariables().get('GY').getAsNumber()]);})()`);
+    if(removal.some(p=>p[0]===8 && p[1]===8) || !removal.some(p=>p[0]===9 && p[1]===8))
+      throw Error('Victory removed the wrong Water Deck instance '+JSON.stringify(removal));
+    console.log('Water Deck victory instance removal passed');
+    await evaluate(`(()=>{const g=__vaultarisGame.getVariables();
+      g.get('AlmanacUnlocked').fromJSObject(['enemy_saltfinskipper']);
+      g.get('DiscoveredBehaviors').fromJSObject(['wd4|enemy_saltfinskipper|spot']);
+      __vaultarisGame.getSceneStack().replace('Almanac',true);return true;})()`);
+    await sleep(1200);
+    const almanacText=()=>evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      const read=n=>s.getObjects(n)[0]?.getBehavior('Text').getText()||'';
+      return {scene:s.getName(),beh:read('DetailText'),mech:read('MechanicsText')};})()`);
+    const spot=await almanacText();
+    if(spot.scene!=='Almanac' || !spot.beh.includes('Lane Watch') || spot.mech.includes('Return Leap'))
+      throw Error('Almanac leaked undiscovered mechanics '+JSON.stringify(spot));
+    await evaluate(`__vaultarisGame.getVariables().get('DiscoveredBehaviors').pushValue('wd4|enemy_saltfinskipper|tell');true`);
+    await sleep(500);
+    const tell=await almanacText();
+    if(!tell.beh.includes('Return Leap') || !tell.mech.includes('Return Leap') || tell.mech.includes('Retreats along'))
+      throw Error('Almanac tell gating failed '+JSON.stringify(tell));
+    console.log('Almanac independent discovery display passed');
     console.log('Exceptions',JSON.stringify(errors.slice(0,8)));
     if(errors.length)process.exitCode=1;
   } finally {socket?.close();browser.kill();server.close();}

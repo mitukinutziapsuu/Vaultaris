@@ -218,18 +218,10 @@ globalThis.VaultarisExportUi = (() => {
     if (!id || sv.get('BattleState').getAsString() !== 'PlayerPlanning' ||
         sv.get('ActionCommitted').getAsBoolean() || sv.get('CombatSettingsOpen').getAsBoolean() ||
         sv.get('BossPopOpen').getAsBoolean() || sv.get('TutModalOpen').getAsBoolean()) return hide();
-    if (isOverCombatUI(scene,p.x,p.y)) return hide();
-    for (const name of ['BtnConfirmMove',
-      'BtnSettingsCombat','BtnAlmanacCombat','short_button','long_button','BtnZoomIn','BtnZoomOut','BtnCenter']) {
-      for (const o of scene.getObjects(name)) {
-        if (!o.isHidden() && overButton(o,scene,p.x,p.y)) return hide();
-      }
-    }
     const ts=sv.get('TileSize').getAsNumber() || 120, ox=sv.get('OriginX').getAsNumber(), oy=sv.get('OriginY').getAsNumber();
     const wp=scene.getLayer('').convertCoords(p.x,p.y);
-    const x=Math.floor((wp[0]-ox)/ts), y=Math.floor((wp[1]-oy)/ts);
+    let x=Math.floor((wp[0]-ox)/ts), y=Math.floor((wp[1]-oy)/ts);
     const cols=sv.get('BoardCols').getAsNumber(), rows=sv.get('BoardRows').getAsNumber();
-    if(x<0 || y<0 || x>=cols || y>=rows) return hide();
     const vc=scene.__vc, c=vc?.ctx();
     if (!c) return hide();
     let aspect={tag:'Attack',compId:id};
@@ -238,12 +230,25 @@ globalThis.VaultarisExportUi = (() => {
       aspect=plan?.required[stage] || vc.requiredAspects(id)[0];
       if(!aspect) return hide();
     }
-    let valid=false;
-    if(id==='weapon') {
+    const overUI = isOverCombatUI(scene,p.x,p.y) || ['BtnZoomIn','BtnZoomOut','BtnCenter']
+      .some(n=>scene.getObjects(n).some(o=>!o.isHidden() && overButton(o,scene,p.x,p.y)));
+    let valid=!overUI && x>=0 && y>=0 && x<cols && y<rows;
+    if(valid && id==='weapon') {
       const d=Math.max(Math.abs(x-c.hx),Math.abs(y-c.hy));
       const range=sv.get('WeaponAttackRange').getAsNumber() || 1;
       valid=d>=1 && d<=range && !vc.losBlocked(c.hx,c.hy,x,y,c);
-    } else valid=vc.legalCells(id,aspect,c,vc.plan).some(t=>t.x===x && t.y===y);
+    } else if(valid) valid=vc.legalCells(id,aspect,c,vc.plan).some(t=>t.x===x && t.y===y);
+    // Keep the committed selection visible while the pointer travels to Commit.
+    if (!valid) {
+      const plan=vc.plan, n=plan?.picks.length || 0;
+      if (id==='weapon' && sv.get('HasAttackProposal').getAsBoolean()) {
+        x=sv.get('AttackTargetX').getAsNumber(); y=sv.get('AttackTargetY').getAsNumber();
+        valid=x>=0 && y>=0 && x<cols && y<rows;
+      } else if (plan && n) {
+        const pick=plan.picks[n-1]; x=pick.x; y=pick.y;
+        aspect=plan.required[n-1]; valid=!!aspect && x>=0 && y>=0 && x<cols && y<rows;
+      }
+    }
     if(!valid) return hide();
     const attackId=id==='weapon' ? (sv.get('ResolvedWeaponId').getAsString() || 'unarmed') : (aspect.compId || id);
     const defs=gv.get(id==='weapon'?'WeaponDefinitions':'AttackDefinitions');
@@ -356,7 +361,7 @@ globalThis.VaultarisExportUi = (() => {
     if (scene.__vaFitKey !== key) {
       scene.__vaFitKey = key;
       scene.__vaFitActive = true;
-      const zoom = Math.min(1, (w - 24) / (cols * ts), (h - 340) / (rows * ts));
+      const zoom = Math.min(1, (w - 32) / (cols * ts), (h - 420) / (rows * ts));
       if (!(zoom > 0)) { scene.__vaFitActive = false; return; }
       const oldMin = scene.__vaOriginalMin ?? (sv.get('BattleZoomMin').getAsNumber() || 1);
       scene.__vaOriginalMin = oldMin;
@@ -365,14 +370,32 @@ globalThis.VaultarisExportUi = (() => {
       sv.get('BattleZoom').setNumber(scene.__vaFitZoom);
       sv.get('BattleZoomTgt').setNumber(scene.__vaFitZoom);
     }
-    // A deliberate zoom, pan or recenter takes precedence over initial framing.
-    if (Math.abs(sv.get('BattleZoomTgt').getAsNumber() - scene.__vaFitZoom) > 0.002)
+    // Only explicit input leaves the initial board frame. The generated zoom
+    // controller also changes its target during scene setup.
+    const zoomButton = ['BtnZoomIn','BtnZoomOut'].some(n => scene.getObjects(n)
+      .some(o => !o.isHidden() && overButton(o,scene,input.x,input.y)));
+    const touches = scene.getGame().getInputManager().getAllTouchIdentifiers() || [];
+    if ((input.down && zoomButton) || touches.filter(t=>t!==1).length >= 2)
       scene.__vaFitActive = false;
     if (!scene.__vaFitActive) return;
     const z = scene.__vaFitZoom;
     world.setCameraZoom(z);
     world.setCameraX(sv.get('OriginX').getAsNumber() + cols * ts / 2);
-    world.setCameraY(sv.get('OriginY').getAsNumber() + rows * ts / 2 + 120 / z);
+    world.setCameraY(sv.get('OriginY').getAsNumber() + rows * ts / 2 - 10 / z);
+  }
+  function anchorBattleText(scene, ui) {
+    const w=Math.min(600,ui.getCameraWidth()-32), x=ui.getCameraX()-w/2;
+    const top=ui.getCameraY()-ui.getCameraHeight()/2;
+    for (const [name,y,h] of [['TitleText',12,40],['BattleInfoText',54,36],
+      ['EnergyText',90,32],['BuffStatusText',122,32],['ChargeStatusText',154,34],
+      ['BtnCancelCharge',188,32]]) {
+      const o=scene.getObjects(name)[0];
+      if (o) {
+        textIn(o,x,top+y,w,h);
+        try { o.setTextAlignment('center'); } catch (e) {}
+        o.setZOrder(32);
+      }
+    }
   }
   function battle(scene) {
     inputGame = scene.getGame();
@@ -395,6 +418,7 @@ globalThis.VaultarisExportUi = (() => {
     const actionY = confirmY - gap - rows * (bh + gap) + gap;
     const p = pointer(scene);
     fitLargeBoard(scene, layer, p);
+    anchorBattleText(scene,layer);
     const point = layer.convertCoords(p.x, p.y);
     attackPreview(scene,p);
     feedbackTick(scene,p);

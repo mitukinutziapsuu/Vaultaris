@@ -3411,7 +3411,9 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
         const egy = Math.round(gv.get('SnapEnemyGY').getAsNumber());
         for (const o of runtimeScene.getObjects(objName)) {
           const ov = o.getVariables();
-          if (Math.round(ov.get('GX').getAsNumber()) === egx && Math.round(ov.get('GY').getAsNumber()) === egy) runtimeScene.markObjectForDeletion(o);
+          if (ov.get('EnemyId').getAsString() === gv.get('SnapEnemyId').getAsString() &&
+              Math.round(ov.get('GX').getAsNumber()) === egx && Math.round(ov.get('GY').getAsNumber()) === egy)
+            o.deleteFromScene(runtimeScene);
         }
       }
     } catch (eDel) {}
@@ -4445,6 +4447,12 @@ gdjs.AdventureCode.userFunc0x41d0f10(runtimeScene);
       }
     } catch (e) {}
   };
+  // Water Deck spotting is discovered only after the enemy becomes alerted.
+  for (const o of runtimeScene.getObjects('EnemyBatch4')) {
+    const v = o.getVariables(), id = v.get('EnemyId').getAsString();
+    if (VaultarisWaterBehaviors.row(id) && v.get('State').getAsString() === 'Alerted')
+      discover(VaultarisWaterBehaviors.key(id, 'spot'));
+  }
   check('EnemyGoblin', { 'Alerted': 'goblin_alert' });
   // SEPARATE IDENTITIES: Bear behaviors only for enemy_bear/major_warden with Bear states.
   // Bear uses Irritated (first notice) -> bear_agitated, Angry -> bear_angry. Warden bosses (boss_map_8e_*)
@@ -7132,7 +7140,7 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
   gv.get('AdvResumePending').setBoolean(false);
   const result = gv.get('EncounterResult').getAsString();
   const heroes = runtimeScene.getObjects('Adventurer');
-  const ENAMES = ['EnemyGoblin','EnemySporeling','EnemyBird','EnemyBear','EnemyBrambleback','EnemyTrapper','EnemySovereign','EnemyMireledger','EnemyHushmoth','EnemyGallowskite','EnemyGrudgedoor','EnemyBristlebox','EnemySoggyoracle','EnemyChandelier','EnemyVerdict','EnemyUsher'];
+  const ENAMES = ['EnemyBatch4','EnemyHusk','EnemyGoblin','EnemySporeling','EnemyBird','EnemyBear','EnemyBrambleback','EnemyTrapper','EnemySovereign','EnemyMireledger','EnemyHushmoth','EnemyGallowskite','EnemyGrudgedoor','EnemyBristlebox','EnemySoggyoracle','EnemyChandelier','EnemyVerdict','EnemyUsher'];
   const findById = (eid, gx, gy) => { const out = []; for (const nm of ENAMES) { let arr = []; try { arr = runtimeScene.getObjects(nm); } catch (eF) {} for (const o of arr) { const ov = o.getVariables(); if (ov.get('EnemyId').getAsString() === eid && Math.round(ov.get('GX').getAsNumber()) === gx && Math.round(ov.get('GY').getAsNumber()) === gy) out.push(o); } } return out; };
   const resetEnemy = () => {
     try {
@@ -7161,7 +7169,7 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
     try {
       const egx = Math.round(gv.get('SnapEnemyGX').getAsNumber());
       const egy = Math.round(gv.get('SnapEnemyGY').getAsNumber());
-      for (const o of findById(gv.get('SnapEnemyId').getAsString(), egx, egy)) runtimeScene.markObjectForDeletion(o);
+      for (const o of findById(gv.get('SnapEnemyId').getAsString(), egx, egy)) o.deleteFromScene(runtimeScene);
     } catch (eDel) {}
     try {
       const layer = runtimeScene.getLayer('');
