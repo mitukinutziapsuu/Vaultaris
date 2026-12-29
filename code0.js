@@ -436,9 +436,12 @@ gdjs.BootCode.userFunc0x30954d8(runtimeScene);
         const inv = JSON.parse(raw);
         if (inv && typeof inv === 'object') {
           if (inv.SkillStones && typeof inv.SkillStones === 'object') gv.get('SkillStones').fromJSObject(inv.SkillStones);
+          if (inv.AcquiredWeapons && typeof inv.AcquiredWeapons === 'object') gv.get('AcquiredWeapons').fromJSObject(inv.AcquiredWeapons);
           if (inv.SkillCopies && typeof inv.SkillCopies === 'object') gv.get('SkillCopies').fromJSObject(inv.SkillCopies);
           if (inv.HeroLearnedSkills && typeof inv.HeroLearnedSkills === 'object') gv.get('HeroLearnedSkills').fromJSObject(inv.HeroLearnedSkills);
           if (inv.HeroSkillMastery && typeof inv.HeroSkillMastery === 'object') gv.get('HeroSkillMastery').fromJSObject(inv.HeroSkillMastery);
+          if (typeof inv.VaultarisSkillSeedVersion === 'number') gv.get('VaultarisSkillSeedVersion').setNumber(inv.VaultarisSkillSeedVersion);
+          if (typeof inv.VaultarisFlailingTestGrant === 'number') gv.get('VaultarisFlailingTestGrant').setNumber(inv.VaultarisFlailingTestGrant);
           if (inv.HeroStoredCopies && typeof inv.HeroStoredCopies === 'object') gv.get('HeroStoredCopies').fromJSObject(inv.HeroStoredCopies);
           if (inv.FusionRecipes && typeof inv.FusionRecipes === 'object') { const frObj = {}; if (Array.isArray(inv.FusionRecipes)) { for (const rec of inv.FusionRecipes) if (rec && rec.RecipeId) frObj[rec.RecipeId] = rec; } else Object.assign(frObj, inv.FusionRecipes); gv.get('FusionRecipes').fromJSObject(frObj); }
           try {

@@ -23147,6 +23147,7 @@ gdjs.BattleCode.userFunc0x3401498 = function GDJSInlineCode(runtimeScene) {
       for (const t of turns) {
         const seen = {};
         for (const s of t.slots) {
+          if (s.role === 'start') continue;
           const tg = (VC7.tagsOf(s.id) || [])[0] || '';
           if (tg && seen[tg]) return { ok: false, msg: 'Turn ' + t.turn + ' would hold two ' + tg + ' skills - matching tags cannot share a turn.' };
           if (tg) seen[tg] = true;

@@ -151,16 +151,25 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const ownedVar = gv.get('OwnedSkills');
   const owned = [];
   if (ownedVar) { for (let i = 0; i < ownedVar.getChildrenCount(); i++) owned.push(ownedVar.getChildAt(i).getAsString()); }
-  const isOwned = (id) => owned.indexOf(id) >= 0 || (gv.get('FusionRecipes') && gv.get('FusionRecipes').hasChild(id));
+  const isOwned = (id) => {
+    const vi = runtimeScene.getGame().__vi;
+    return (vi ? vi.isLearned(gv.get('SelectedHeroId').getAsString(), id) : owned.indexOf(id) >= 0) ||
+      (gv.get('FusionRecipes') && gv.get('FusionRecipes').hasChild(id));
+  };
   const priceVar = gv.get('SkillMarketPrices');
   const priceOf = (id) => (priceVar && priceVar.hasChild(id) ? priceVar.getChild(id).getAsNumber() : 0);
   const heroes = arrOf('HeroDefinitions');
   const heroId = gv.get('SelectedHeroId').getAsString();
   const hero = heroes.find(d => S(d, 'HeroId') === heroId) || heroes[0];
   const heroName = hero ? S(hero, 'Name') : heroId;
-  const weapons = arrOf('WeaponDefinitions').filter(d=>S(d,'WeaponId')===gv.get('EquippedWeaponId').getAsString());
+  const weapons = arrOf('WeaponDefinitions');
   const weaponId = gv.get('EquippedWeaponId').getAsString();
   const weapon = weapons.find(d => S(d, 'WeaponId') === weaponId) || weapons[0];
+  const acquired = gv.get('AcquiredWeapons').toJSObject() || [];
+  const acquiredIds = new Set(Array.isArray(acquired) ? acquired.filter(x=>typeof x==='string') :
+    Object.keys(acquired).filter(id=>Number(acquired[id])>0));
+  const availableWeapons = weapons.filter(d => acquiredIds.has(S(d,'WeaponId')) &&
+    (!S(d,'HeroId') || S(d,'HeroId') === heroId));
   const buffs = arrOf('BuffDefinitions');
   const buffId = hero ? S(hero, 'BuffId') : '';
   const buff = buffId ? buffs.find(d => S(d, 'BuffId') === buffId) : null;
@@ -189,7 +198,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const availVar = gv.get('HeroSkillAvailability');
   const heroAvail = (availVar && availVar.hasChild(heroId)) ? String(availVar.getChild(heroId).getAsString() || '').split(',').map(s => s.trim()).filter(Boolean) : [];
   const eligibleForHero = (id) => { if (id === eq1 || id === eq2) return true; try { const fr = gv.get('FusionRecipes'); if (fr && fr.hasChild(id)) { const e = fr.getChild(id); if (e.hasChild('HeroId') && e.getChild('HeroId').getAsString() === heroId) return true; } } catch (e) {} if (starterOf[id] === heroId) return true; if (heroAvail.indexOf(id) >= 0) return true; if (!starterOf[id] && isOwned(id)) return true; return false; };
-  const browserSkills = skills.filter(s => eligibleForHero(s.id));
+  const browserSkills = skills.filter(s => eligibleForHero(s.id) && isOwned(s.id));
   const marketSkills = skills.filter(s => !isOwned(s.id) && s.id !== eq1 && s.id !== eq2 && (heroAvail.indexOf(s.id) >= 0 || !starterOf[s.id]));
   const listSkills = browserSkills;
   if (!selSkill || !listSkills.some(s => s.id === selSkill)) selSkill = listSkills[0] ? listSkills[0].id : (skillById(eq1) ? eq1 : '');
@@ -240,6 +249,8 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   const dirY = H - 8 - dirH - 6;
   const dirW = Math.floor((W - 2 * M - 18) / 4);
   let dpW = W - 2 * M, dpH = detailH;
+  const skillPreview = mode === 'browser' && drawerOpen && W >= 520;
+  if (skillPreview) dpW = Math.floor((W - 2 * M - 12) * .55);
   const attackWide = (mode === 'attack' && W >= 900 && drawerOpen);
   if (attackWide) {
     dpW = Math.floor((W - 2 * M - 12) * 0.42);
@@ -284,7 +295,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   }
   if (mode === 'attack') {
     if (weaponListOpen) {
-      for (let i = 0; i < weapons.length; i++) {
+      for (let i = 0; i < availableWeapons.length; i++) {
         const wy = gridY + i * (cardH + cardGap);
         if (wy + cardH > H - 8) break;
         addHot('Weapon' + i, gridX, wy, gridW, cardH);
@@ -294,6 +305,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
       for (let i = 0; i < 4; i++) addHot(dirs[i], M + i * (dirW + 6), dirY, dirW, dirH);
     }
   }
+  if (mode === 'attack') addHot('ChangeWeapon', actX, actY, actW, actH);
   const selObj = skillById(selSkill);
   const canEquip = mode === 'browser' && !!selObj && eligibleForHero(selObj.id) && isOwned(selObj.id) && selObj.id !== eq1 && selObj.id !== eq2 && (selSlot === 'Skill 1' || selSlot === 'Skill 2');
   if (canEquip) addHot('Equip', actX, actY, actW, actH);
@@ -406,8 +418,8 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
           if (pendingWeapon && pendingWeapon !== weaponId) pendingWeapon = '';
           confirm = '';
         }
-        else if (relId === 'ChangeWeapon') { weaponListOpen = !weaponListOpen; pendingWeapon = weaponId; }
-        else if (relId.indexOf('Weapon') === 0) { const wi = parseInt(relId.slice(6), 10); if (weapons[wi]) { pendingWeapon = S(weapons[wi], 'WeaponId'); weaponListOpen = false; } }
+        else if (relId === 'ChangeWeapon') { weaponListOpen = !weaponListOpen; drawerOpen = true; pendingWeapon = ''; }
+        else if (relId.indexOf('Weapon') === 0) { const wi = parseInt(relId.slice(6), 10); if (availableWeapons[wi]) { pendingWeapon = S(availableWeapons[wi], 'WeaponId'); weaponListOpen = false; if (pendingWeapon !== weaponId) confirm = 'weapon'; } }
         else if (relId === 'DirUp') atkDir = 'Up';
         else if (relId === 'DirDown') atkDir = 'Down';
         else if (relId === 'DirLeft') atkDir = 'Left';
@@ -457,7 +469,7 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   place('SmDrawTop', 0, 0, W, H);
   for (const o of runtimeScene.getObjects('SmPanel')) { try { o.setZOrder(1); } catch (e) {} }
   for (const o of runtimeScene.getObjects('SmDraw')) { try { o.setZOrder(3); } catch (e) {} }
-  for (const o of runtimeScene.getObjects('GrassTile')) { try { o.setZOrder(2); } catch (e) {} }
+for (const o of runtimeScene.getObjects('GrassTile')) { try { o.setZOrder(skillPreview ? 4 : 2); } catch (e) {} }
   for (const o of runtimeScene.getObjects('long_button')) { try { o.setZOrder(4); } catch (e) {} }
   for (const o of runtimeScene.getObjects('short_button')) { try { o.setZOrder(4); } catch (e) {} }
   for (const n of ['TitleText','BtnBack','SlotAttack','SlotSkill1','SlotSkill2','SlotBuff','InfoText','HeroNameText','HeroSubText','BtnMarket','BtnInventory','BtnAttackMgr','DrawerHandle','DetailName','DetailTags','DetailDesc','DetailMech','BtnEquip','BtnBuy','BtnConfirm','BtnCancel','BtnChangeWeapon','AtkDirUp','AtkDirDown','AtkDirLeft','AtkDirRight','CardText1','CardText2','CardText3','CardText4','CardText5','CardText6','CardText7','CardText8']) { const o = O(n); if (o) { try { o.setZOrder(5); } catch (e) {} } }
@@ -598,13 +610,62 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
       d.setFillColor('230;140;80'); d.setFillOpacity(255); d.setOutlineColor('255;220;160'); d.setOutlineSize(2); d.setOutlineOpacity(255);
       d.drawCircle(gx + tx * cell + cell / 2, gy + ty * cell + cell / 2, cell * 0.18);
     }
-    if (!(mode === 'attack' && !weaponListOpen && drawerOpen)) {
+    if (skillPreview) {
+      const sk = skillById(selSkill), px = dpX + dpW + 12, pw = W - M - px;
+      rect(px,dpY,pw,dpH,'20;39;46','120;155;155',2);
+      if (sk) {
+        const level = runtimeScene.getGame().__vi?.masteryOf(heroId,sk.id).Level || 1;
+        const cells = VaultarisFusionDrag.skillCells(sk,level);
+        const radius = Math.max(3,...cells.map(c=>Math.max(Math.abs(c.x),Math.abs(c.y))));
+        const size = radius * 2 + 1;
+        const cell = Math.max(1,Math.floor(Math.min((pw-12)/size,(dpH-28)/size)));
+        const gx = px + Math.floor((pw-cell*size)/2), gy = dpY + 22 + Math.floor((dpH-24-cell*size)/2);
+        let grass = runtimeScene.getObjects('GrassTile');
+        if (size === 7) {
+          for (let n=grass.length;n<49;n++) {
+            const tile = runtimeScene.createObject('GrassTile');
+            if (!tile) break;
+            tile.setLayer('UI'); tile.setZOrder(4);
+            grass = runtimeScene.getObjects('GrassTile');
+          }
+        }
+        let overlay = runtimeScene.__vaSkillPreviewOverlay;
+        if (!overlay) {
+          overlay = runtimeScene.createObject('SmDraw');
+          overlay.setLayer('UI'); overlay.setZOrder(5);
+          runtimeScene.__vaSkillPreviewOverlay = overlay;
+        }
+        overlay.clear(); overlay.hide(false); overlay.setZOrder(5); overlay.setCoordinatesRelative(false);
+        const colors = {Attack:'230;120;60',Movement:'80;210;130',Prop:'160;105;55',Buff:'255;175;65',Control:'125;100;200',Debuff:'170;80;255'};
+        for (let i=0;i<grass.length;i++) grass[i].hide(true);
+        for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+          const xx=gx+x*cell, yy=gy+y*cell, i=y*size+x;
+          if (size===7 && grass[i]) {
+            const o=grass[i]; o.hide(false); o.setPosition(xx,yy); o.setWidth(cell); o.setHeight(cell);
+            const anim='Grass'+(((x*3+y*7)%8)+1);
+            if(o._ga!==anim) { o._ga=anim; try { const a=o.getBehavior('Animation'); if(a?.setName) a.setName(anim); else o.setAnimationName?.(anim); } catch (_) {} }
+          } else rect(xx,yy,cell-1,cell-1,(x+y)%2?'62;96;44':'74;110;52','40;60;30',1);
+        }
+        for (const c of cells) {
+          const xx=gx+(radius+c.x)*cell, yy=gy+(radius+c.y)*cell;
+          overlay.setFillColor(colors[c.kind]||'230;120;60'); overlay.setFillOpacity(c.kind==='Prop'?77:145);
+          overlay.setOutlineColor('140;225;255'); overlay.setOutlineSize(2); overlay.setOutlineOpacity(255);
+          overlay.drawRectangle(xx+1,yy+1,xx+cell-1,yy+cell-1);
+        }
+        const tokenName = heroId==='hero_hobbyist'?'AtkTokenHobbyist':heroId==='hero_grimoire_reader'?'AtkTokenGrimoire':'AtkTokenBully';
+        const token=O(tokenName);
+        if (token) { token.hide(false); token.setPosition(gx+radius*cell+2,gy+radius*cell+2); token.setWidth(cell-4); token.setHeight(cell-4); }
+        for (const n of ['AtkTokenBully','AtkTokenHobbyist','AtkTokenGrimoire']) if(n!==tokenName) vis(n,false);
+      }
+    }
+    if (!(mode === 'attack' && !weaponListOpen && drawerOpen) && !skillPreview) {
       for (const o of runtimeScene.getObjects('GrassTile')) { try { o.hide(true); } catch (e) {} }
       for (const tn of ['AtkTokenBully', 'AtkTokenHobbyist', 'AtkTokenGrimoire']) { const tk = O(tn); if (tk) tk.hide(true); }
     }
+    if (!skillPreview && runtimeScene.__vaSkillPreviewOverlay) runtimeScene.__vaSkillPreviewOverlay.hide(true);
     if (mode === 'attack' && weaponListOpen) {
-      for (let i = 0; i < weapons.length; i++) {
-        const w = weapons[i];
+      for (let i = 0; i < availableWeapons.length; i++) {
+        const w = availableWeapons[i];
         const wy = gridY + i * (cardH + cardGap);
         const t = O('CardText' + (i + 1));
         if (wy + cardH > H - 8) { if (t) t.hide(true); continue; }
@@ -619,7 +680,8 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
           try { t.getBehavior('Text').setText(S(w, 'Name') + '\n' + S(w, 'AttackType') + ' - Range ' + N(w, 'AttackRange') + (wid === weaponId ? ' - Equipped' : '')); } catch (e) {}
         }
       }
-      for (let i = weapons.length; i < 8; i++) vis('CardText' + (i + 1), false);
+      for (let i = availableWeapons.length; i < 8; i++) vis('CardText' + (i + 1), false);
+      if (!availableWeapons.length) setWrapped('CardText1','No weapons acquired yet.',gridX+12,gridY+12,gridW-24,44,24);
     }
     if (!(drawerOpen && mode === 'browser' && gridH > 20) && !(mode === 'attack' && weaponListOpen)) {
       for (let i = 1; i <= 8; i++) vis('CardText' + i, false);
@@ -689,6 +751,11 @@ gdjs.SkillManagerCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) 
   placeBtn('DrawerHandle', M, drawerTop, W - 2 * M, handleH, !attackWide);
   for (const t of ['Equip', 'Buy', 'ChangeWeapon', 'Confirm', 'Cancel']) placeBtn(t, 0, 0, 0, 0, false);
   for (const n of ['BtnEquip', 'BtnBuy', 'BtnChangeWeapon', 'BtnConfirm', 'BtnCancel']) vis(n, false);
+  if (mode === 'attack' && !confirm) {
+    centerText('BtnChangeWeapon',actX,actY,actW,actH); vis('BtnChangeWeapon',true);
+    placeBtn('ChangeWeapon',actX,actY,actW,actH,true);
+    setT('BtnChangeWeapon',weaponListOpen ? 'Back to Attack' : 'Change Weapon');
+  }
   if (mode === 'browser' && canEquip) {
     centerText('BtnEquip', actX, actY, actW, actH); vis('BtnEquip', true);
     placeBtn('Equip', actX, actY, actW, actH, true);
@@ -870,8 +937,11 @@ gdjs.SkillManagerCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) 
       gv.get('HeroLearnedSkills').getChild(heroId).fromJSObject(cur);
       return true;
     };
+    // Test inventory: Bully knows two skills. Other starters are unlearned copies.
     VI.ensureStarters = function () {
+      if (gv.get('VaultarisSkillSeedVersion').getAsNumber() >= 1) return;
       const hd = gv.get('HeroDefinitions');
+      const starters = [];
       for (let i = 0; i < hd.getChildrenCount(); i++) {
         const d = hd.getChildAt(i);
         if (!d.hasChild('HeroId')) continue;
@@ -879,10 +949,27 @@ gdjs.SkillManagerCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) 
         for (const k of ['StartingSkill1Id', 'StartingSkill2Id']) {
           if (d.hasChild(k)) {
             const sid = d.getChild(k).getAsString();
-            if (sid && !VI.isLearned(hid, sid)) VI.learn(hid, sid);
+            if (sid) starters.push([hid, sid]);
           }
         }
       }
+      // Migrate the old automatic grant only when there is no evidence of use.
+      const oldAuto = starters.every(([h,id]) => VI.isLearned(h,id)) &&
+        starters.every(([h,id]) => !VI.hasMastery || !VI.hasMastery(h,id) || VI.masteryOf(h,id).Uses === 0) &&
+        Object.keys(gv.get('HeroSkillMastery').toJSObject() || {}).length === 0;
+      for (const [hid, sid] of starters) {
+        const wanted = hid === 'hero_bully' && ['skill_shin_kick','skill_sucker_punch'].includes(sid);
+        if (wanted) { if (!VI.isLearned(hid,sid)) VI.learn(hid,sid); continue; }
+        if (oldAuto) {
+          const remaining = VI.learnedOf(hid).filter(id => id !== sid);
+          gv.get('HeroLearnedSkills').getChild(hid).fromJSObject(remaining);
+        }
+        if (!VI.isLearned(hid,sid)) {
+          const stash = gv.get('HeroStoredCopies').getChild(hid).getChild(sid);
+          if (stash.getAsNumber() < 1) stash.setNumber(1);
+        }
+      }
+      gv.get('VaultarisSkillSeedVersion').setNumber(1);
     };
     VI.ensureStarters();
     VI.hasMastery = function (heroId, id) {
@@ -947,6 +1034,9 @@ gdjs.SkillManagerCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) 
           if (raw) { try { inv = JSON.parse(raw) || {}; } catch (e) { inv = {}; } }
         }
         inv.Version = 1;
+        inv.AcquiredWeapons = gv.get('AcquiredWeapons').toJSObject();
+        inv.VaultarisSkillSeedVersion = gv.get('VaultarisSkillSeedVersion').getAsNumber();
+        inv.VaultarisFlailingTestGrant = gv.get('VaultarisFlailingTestGrant').getAsNumber();
         inv.SkillStones = gv.get('SkillStones').toJSObject();
         inv.SkillCopies = gv.get('SkillCopies').toJSObject();
         inv.HeroLearnedSkills = gv.get('HeroLearnedSkills').toJSObject();
@@ -1257,6 +1347,14 @@ gdjs.SkillManagerCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) 
       return { ok: true, msg: 'Specialized: ' + def.Name + ' (' + def.PerkName + '). This choice is permanent.' };
     };
     try { const frN = gv.get('FusionRecipes'); if (frN && frN.getType() !== 'structure') frN.fromJSObject(VI.fusionObj()); } catch (eN) {}
+    // One-time test grant, preserved in the inventory save.
+    if (gv.get('VaultarisFlailingTestGrant').getAsNumber() < 1) {
+      const stash = gv.get('HeroStoredCopies').getChild('hero_bully').getChild('skill_sucker_punch');
+      const before = stash.getAsNumber();
+      stash.setNumber(before + 5);
+      gv.get('VaultarisFlailingTestGrant').setNumber(1);
+      if (!VI.save()) { stash.setNumber(before); gv.get('VaultarisFlailingTestGrant').setNumber(0); }
+    }
   }
 };
 gdjs.SkillManagerCode.eventsList0 = function(runtimeScene) {
@@ -1434,8 +1532,8 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         const it = items.find(x => x.key === invSel);
         if (it) {
           if (it.kind === 'stone') act1 = 'BreakStone';
-          else if (it.kind === 'copy') { act1 = 'LearnCopy'; act2 = 'SalvageCopy'; act3 = 'GiftCopy'; }
-          else if (it.kind === 'heroCopy') { act1 = 'SwapCopy'; act2 = 'LearnCopy'; }
+          else if (it.kind === 'copy') { act1 = VI.isLearned(heroId, it.id) ? 'LimitBreak' : 'LearnCopy'; act2 = 'SalvageCopy'; act3 = 'GiftCopy'; }
+          else if (it.kind === 'heroCopy') { act1 = VI.isLearned(it.heroId, it.id) ? 'LimitBreak' : 'LearnCopy'; act2 = 'SwapCopy'; }
           else if (it.kind === 'fusion') { act1 = 'EquipFusion'; if (gv.get('EquippedSkill1Id').getAsString() === it.id || gv.get('EquippedSkill2Id').getAsString() === it.id) act2 = 'UnequipFusion'; }
           else if (it.kind === 'learned') { act1 = 'LimitBreak'; act2 = 'OpenFusion'; }
         }
@@ -1500,7 +1598,7 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
           if (dialog === 'buy') { const r = VI.buyStone(dialogArg); feedback = r.msg; }
           else if (dialog === 'break') { const r = VI.breakStone(dialogArg); feedback = r.msg; }
           else if (dialog === 'salvage') { const r = VI.salvage(dialogArg, VI.copyCount(dialogArg)); feedback = r.msg; }
-          else if (dialog === 'limit') { const r = VI.limitBreak(heroId, dialogArg); feedback = r ? 'Limit break confirmed.' : 'Limit break not possible.'; }
+          else if (dialog === 'limit') { const r = VI.limitBreak(dialogArg2 || heroId, dialogArg); feedback = r ? 'Limit break confirmed.' : 'Limit break not possible.'; }
           else if (dialog === 'fusion') { const r = VI.createFusion(heroId, dialogArg, dialogArg2); feedback = r.msg; if (r.ok && r.recipeId) { dialog = 'equipfusion'; dialogArg = r.recipeId; dialogArg2 = ''; keepDialog = true; } }
           else if (dialog === 'spec') { const r = VI.confirmSpec(dialogArg, dialogArg2); feedback = r.msg; }
           if (!keepDialog) { dialog = ''; dialogArg = ''; dialogArg2 = ''; }
@@ -1561,7 +1659,7 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         else if (relId === 'SwapCopy') { const it = items.find(x => x.key === invSel); if (it && it.kind === 'heroCopy') { dialog = 'swap'; dialogArg = it.id; dialogArg2 = it.heroId; } }
         else if (relId === 'SalvageCopy') { const it = items.find(x => x.key === invSel); if (it && it.kind === 'copy') { dialog = 'salvage'; dialogArg = it.id; } }
         else if (relId === 'GiftCopy') { const it = items.find(x => x.key === invSel); if (it && it.kind === 'copy') { dialog = 'gift'; dialogArg = it.id; dialogArg2 = ''; } }
-        else if (relId === 'LimitBreak') { const it = items.find(x => x.key === invSel); if (it && it.kind === 'learned') { dialog = 'limit'; dialogArg = it.id; } }
+        else if (relId === 'LimitBreak') { const it = items.find(x => x.key === invSel); if (it && ['learned','heroCopy','copy'].includes(it.kind)) { if (VI.masteryOf(it.heroId || heroId, it.id).Level >= 3) feedback = 'This skill is already at maximum level.'; else { dialog = 'limit'; dialogArg = it.id; dialogArg2 = it.heroId || heroId; } } }
         else if (relId === 'OpenFusion') { mode = 'fusion'; invScroll = 0; feedback = ''; }
         else if (relId === 'OpenSpec') { mode = 'spec'; specHero = heroId; specPath = ''; invScroll = 0; feedback = ''; }
         else if (relId === 'ConfirmSpec') { if (specDef) { dialog = 'spec'; dialogArg = specHero; dialogArg2 = specDef.Id; } }
@@ -1743,10 +1841,41 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
       for (const t of ['Equip', 'Buy', 'ChangeWeapon', 'Confirm', 'Cancel']) placeBtn(t, 0, 0, 0, 0, false);
       for (const n of ['BtnEquip', 'BtnBuy', 'BtnChangeWeapon', 'BtnConfirm', 'BtnCancel']) vis(n, false);
       vis('DrawerHandle', false); placeBtn('DrawerHandle', 0, 0, 0, 0, false);
-      if (act1) { centerText('BtnBuy', actX, actY, actW3, actH); vis('BtnBuy', true); placeBtn('Buy', actX, actY, actW3, actH, true); setT('BtnBuy', act1 === 'BuyStone' ? 'Buy Stone' : (act1 === 'BreakStone' ? 'Break Stone' : (act1 === 'LearnCopy' ? 'Learn' : (act1 === 'LimitBreak' ? 'Limit Break' : (act1 === 'SwapCopy' ? 'Swap' : (act1 === 'OpenFusion' ? 'Combine Skills' : (act1 === 'CreateFusion' ? 'Combine' : (act1 === 'EquipFusion' ? 'Equip Fusion' : act1)))))))); }
+      if (act1) { centerText('BtnBuy', actX, actY, actW3, actH); vis('BtnBuy', true); placeBtn('Buy', actX, actY, actW3, actH, true); setT('BtnBuy', act1 === 'BuyStone' ? 'Buy Stone' : (act1 === 'BreakStone' ? 'Break Stone' : (act1 === 'LearnCopy' ? 'Learn Skill' : (act1 === 'LimitBreak' ? 'Limit Break' : (act1 === 'SwapCopy' ? 'Swap' : (act1 === 'OpenFusion' ? 'Combine Skills' : (act1 === 'CreateFusion' ? 'Combine' : (act1 === 'EquipFusion' ? 'Equip Fusion' : act1)))))))); }
       if (act1 === 'ConfirmSpec') setT('BtnBuy', 'Confirm Specialization');
+      // Colour the actual panel behind the label. Restore every frame when selection changes.
+      const actionPanel = btnByTarget('Buy');
+      if (actionPanel) {
+        actionPanel.setColor('255;255;255'); actionPanel.setOpacity(255);
+        if (act1 === 'LearnCopy') {
+          actionPanel.setColor('255;80;80');
+          if (dt) {
+            dt.setFillColor('225;40;52'); dt.setFillOpacity(70);
+            dt.setOutlineColor('255;86;92'); dt.setOutlineSize(2); dt.setOutlineOpacity(235);
+            dt.drawRectangle(actX + 2, actY + 2, actX + actW3 - 2, actY + actH - 2);
+          }
+        }
+        if (act1 === 'LimitBreak') {
+          const selected = items.find(x => x.key === invSel);
+          const full = selected && VI.masteryOf(selected.heroId || heroId, selected.id).Level >= 3;
+          if (full) actionPanel.setOpacity(51);
+          else {
+            const wave = 0.2 + 0.8 * (0.5 - 0.5 * Math.cos(Date.now() * Math.PI * 2 / 1000));
+            if (dt) {
+              dt.setFillColor('100;185;255'); dt.setFillOpacity(Math.round(35 * wave));
+              dt.setOutlineColor('125;210;255'); dt.setOutlineSize(2);
+              dt.setOutlineOpacity(Math.round(255 * wave));
+              dt.drawRectangle(actX + 2, actY + 2, actX + actW3 - 2, actY + actH - 2);
+            }
+          }
+        }
+      }
+      const buyLabel = O('BtnBuy');
+      if (buyLabel) buyLabel.setOpacity(act1 === 'LimitBreak' && (() => { const it = items.find(x => x.key === invSel); return it && VI.masteryOf(it.heroId || heroId, it.id).Level >= 3; })() ? 51 : 255);
+
       if (act2) { centerText('BtnEquip', actX + actW3 + 6, actY, actW3, actH); vis('BtnEquip', true); placeBtn('Equip', actX + actW3 + 6, actY, actW3, actH, true); setT('BtnEquip', act2 === 'BreakStone' ? 'Break Stone' : (act2 === 'SalvageCopy' ? 'Salvage' : (act2 === 'UnequipFusion' ? 'Unequip' : (act2 === 'OpenFusion' ? 'Combine Skills' : act2)))); }
       if (act2 === 'OpenSpec') setT('BtnEquip', 'Specialization');
+      if (act2 === 'SwapCopy') setT('BtnEquip', 'Swap');
       if (act3) { centerText('BtnChangeWeapon', actX + 2 * (actW3 + 6), actY, actW3, actH); vis('BtnChangeWeapon', true); placeBtn('ChangeWeapon', actX + 2 * (actW3 + 6), actY, actW3, actH, true); setT('BtnChangeWeapon', act3 === 'GiftCopy' ? 'Gift' : (act3 === 'ClearFusion' ? 'Clear' : act3)); }
       if (dialog) {
         if (dt) {
@@ -1761,7 +1890,7 @@ gdjs.SkillManagerCode.userFunc0x5af7780(runtimeScene);
         if (dialog === 'buy') msg = 'Buy a ' + dialogArg + ' Skillstone for ' + (Math.round(gv.get('SkillStonePrice').getAsNumber()) || 1) + ' Insight Point?';
         else if (dialog === 'break') msg = 'Break a ' + dialogArg + ' Skillstone? One random skill will be revealed.';
         else if (dialog === 'salvage') msg = 'Salvage ' + VI.copyCount(dialogArg) + ' copies of ' + skillName(dialogArg) + ' for ' + Math.floor(VI.copyCount(dialogArg) / (Math.round(gv.get('SalvageRate').getAsNumber()) || 2)) + ' Insight Point(s)?';
-        else if (dialog === 'limit') msg = 'Limit break ' + skillName(dialogArg) + ' to Level ' + (VI.masteryOf(heroId, dialogArg).Level + 1) + '? Consumes 1 copy.';
+        else if (dialog === 'limit') msg = 'Limit break ' + skillName(dialogArg) + ' to Level ' + (VI.masteryOf(dialogArg2 || heroId, dialogArg).Level + 1) + '? Consumes 1 copy.';
         else if (dialog === 'gift') msg = 'Gift a copy of ' + skillName(dialogArg) + ' to:';
         else if (dialog === 'swap') msg = 'Swap a copy of ' + skillName(dialogArg) + ' to:';
         else if (dialog === 'spec') { const sd = VI.specDefs().find(d => d.Id === dialogArg2); msg = 'Permanently specialize ' + heroName(dialogArg) + ' as ' + (sd ? sd.Name : dialogArg2) + '? This choice is permanent and cannot be changed. Perk: ' + (sd ? sd.PerkDesc : ''); }
@@ -1859,7 +1988,6 @@ gdjs.SkillManagerCode.userFunc0x3946360 = function GDJSInlineCode(runtimeScene) 
       }
       if (kinds.indexOf('Cancellable') >= 0) return { ok: false, msg: 'A cancellable charge cannot host another charged skill, and two charged skills cannot execute in the same turn.' };
       if (charged !== ids.length) return { ok: false, msg: 'A staggered forced chain cannot also carry ordinary skills.' };
-      if (ids.length > 3) return { ok: false, msg: 'A forced chain holds at most three charged skills.' };
       const turns = [];
       ids.forEach((id, i) => {
         if (i === 0) turns.push(mk(1, [{ id: id, role: 'start' }]));
@@ -2032,7 +2160,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     let leftX = M, leftY = detailY, leftW, leftH = topH;
     let listX, listY, listW, listH;
     if (narrow) {
-      leftW = W - 2 * M; leftH = Math.round(H * 0.16);
+      leftW = W - 2 * M; leftH = Math.round(H * 0.30);
       listX = M; listY = detailY + leftH + 8; listW = W - 2 * M; listH = Math.round(H * 0.20);
     } else {
       leftW = Math.floor((W - 2 * M - 8) * 0.46);
@@ -2071,6 +2199,16 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       dirLeft: { x: prevX + prevW - 136, y: prevY + 4, w: 62, h: 30 },
       dirRight: { x: prevX + prevW - 70, y: prevY + 4, w: 62, h: 30 }
     };
+    const dragUi = globalThis.VaultarisFusionDrag;
+    const slotArea = {x:leftX + 10, y:leftY + 34, w:leftW - 20, h:leftH - 84, scroll:st.slotScroll || 0};
+    const slotLayout = dragUi.layout(VI, heroId, ids, slotArea);
+    st.slotLayout = slotLayout;
+    st.slotArea = slotArea;
+    const slotMax = list => {
+      const rows = dragUi.layout(VI, heroId, list, {...slotArea, scroll:0});
+      const last = rows[rows.length-1];
+      return Math.max(0, last.y + last.h - slotArea.y - slotArea.h);
+    };
     const im = game.getInputManager();
     let px = null, py = null, pressed = false;
     const tids = (im.getAllTouchIdentifiers() || []).filter(t => t !== 1);
@@ -2078,7 +2216,11 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     else { try { px = im.getMouseX(); py = im.getMouseY(); pressed = im.isMouseButtonPressed(0); } catch (e) {} }
     let mx = -9999, my = -9999;
     if (px !== null) { const out = [px, py]; try { ui.convertCoords(px, py, 0, out); } catch (e) {} mx = out[0]; my = out[1]; }
-    try { const wd = im.getMouseWheelDelta ? im.getMouseWheelDelta() : 0; if (wd && inRect(mx, my, R.listView)) { st.scroll = Math.max(0, Math.min(maxScroll, st.scroll - wd * 40)); } } catch (e) {}
+    try {
+      const wd = im.getMouseWheelDelta ? im.getMouseWheelDelta() : 0;
+      if (wd && inRect(mx,my,R.listView)) st.scroll = Math.max(0, Math.min(maxScroll, st.scroll - wd * 40));
+      else if (wd && inRect(mx,my,slotArea)) st.slotScroll = Math.max(0,Math.min(slotMax(ids), (st.slotScroll || 0) - wd * 40));
+    } catch (e) {}
     const feedback = (msg) => { sv.get('SmFeedback').setString(msg); };
     const clearSel = () => { A = ''; B = ''; C = ''; st.chain = []; st.lastAbc = ''; sv.get('SmFusionA').setString(''); sv.get('SmFusionB').setString(''); sv.get('SmFusionC').setString(''); };
     const handleClick = (x, y) => {
@@ -2141,33 +2283,76 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
         st.dlg = { kind: 'confirm', ids: ids.slice() };
         return;
       }
+      const hitSlot = slotLayout.find(s => s.id && inRect(x, y, s));
+      if (hitSlot) {
+        const ix = ids.indexOf(hitSlot.id);
+        if (ix >= 0) {
+          const next = ids.slice(); next.splice(ix, 1);
+          st.chain = next; st.lastAbc = next.slice(0,3).join('|');
+          for (const [i,k] of ['SmFusionA','SmFusionB','SmFusionC'].entries()) sv.get(k).setString(next[i] || '');
+        }
+        return;
+      }
       if (inRect(x, y, R.listView)) {
         const idx = Math.floor((y - listViewY + st.scroll) / (rowH2 + 4));
         const src = sources[idx];
         if (!src) return;
-        const cur8 = st.chain && st.chain.length ? st.chain.slice() : [A, B, C].filter(x => !!x);
-        const trial8 = cur8.concat(src.id);
-        let next8 = null;
-        if (trial8.length < 2 || VI.scheduleFor(heroId, trial8).ok) next8 = trial8;
-        else if (cur8.length >= 2) { const rep8 = cur8.slice(0, -1).concat(src.id); if (VI.scheduleFor(heroId, rep8).ok) next8 = rep8; }
-        if (!next8) { const tsch8 = VI.scheduleFor(heroId, trial8); feedback(tsch8.ok ? 'Cannot add that skill.' : tsch8.msg); return; }
-        st.chain = next8; st.lastAbc = next8.slice(0, 3).join('|');
-        A = next8[0] || ''; B = next8[1] || ''; C = next8[2] || '';
-        sv.get('SmFusionA').setString(A); sv.get('SmFusionB').setString(B); sv.get('SmFusionC').setString(C);
-        feedback('');
+        st.inspect = src.id;
+        feedback('Drag the skill into a turn slot.');
         return;
       }
     };
     if (pressed && !st.down) {
       st.down = true; st.drag = false; st.pressX = mx; st.pressY = my;
-      st.mode = inRect(mx, my, R.listView) ? 'list' : (inRect(mx, my, R.timeline) ? 'tl' : '');
+      st.dragId = ''; st.drop = null;
+      st.slotScroll = Math.max(0,Math.min(slotMax(ids), st.slotScroll || 0));
+      st.mode = !st.dlg && inRect(mx, my, R.listView) ? 'list' : (!st.dlg && inRect(mx,my,slotArea) ? 'slots' : (inRect(mx, my, R.timeline) ? 'tl' : ''));
+      st.startSlotScroll = st.slotScroll || 0;
+      if (st.mode === 'list') {
+        const index = Math.floor((my - listViewY + st.scroll) / (rowH2 + 4));
+        st.sourceId = sources[index]?.id || '';
+        st.sourceY = listViewY + index * (rowH2 + 4) - st.scroll;
+      }
       st.startScroll = st.scroll; st.startTl = st.tlScroll;
     }
     if (pressed && st.down) {
-      if (st.mode === 'list' && Math.abs(my - st.pressY) > 8) { st.drag = true; st.scroll = Math.max(0, Math.min(maxScroll, st.startScroll - (my - st.pressY))); }
+      if (st.mode === 'list') {
+        const dx = mx - st.pressX, dy = my - st.pressY;
+        if (!st.drag && Math.hypot(dx,dy) >= 16) {
+          st.drag = true;
+          st.dragId = Math.abs(dy) > Math.abs(dx) * 1.3 ? '' : st.sourceId;
+        }
+        if (st.drag && !st.dragId) st.scroll = Math.max(0, Math.min(maxScroll, st.startScroll - dy));
+        if (st.dragId) {
+          st.dragX = mx; st.dragY = my;
+          const max = slotMax(ids.concat(st.dragId));
+          if (mx >= slotArea.x - 20 && mx <= slotArea.x + slotArea.w + 20) {
+            if (my > slotArea.y + slotArea.h - 20) st.slotScroll = Math.min(max,(st.slotScroll || 0) + 5);
+            else if (my < slotArea.y + 20) st.slotScroll = Math.max(0,(st.slotScroll || 0) - 5);
+          }
+          st.drop = dragUi.bestDrop(VI, heroId, ids, st.dragId, {...slotArea,scroll:st.slotScroll || 0}, mx, my);
+        }
+      }
+      if (st.mode === 'slots' && Math.abs(my - st.pressY) > 8) {
+        st.drag = true;
+        st.slotScroll = Math.max(0,Math.min(slotMax(ids),st.startSlotScroll - (my - st.pressY)));
+      }
       if (st.mode === 'tl' && Math.abs(mx - st.pressX) > 8) { st.drag = true; st.tlScroll = Math.max(0, st.startTl - (mx - st.pressX)); }
     }
-    if (!pressed && st.down) { st.down = false; if (!st.drag) handleClick(mx, my); }
+    if (!pressed && st.down) {
+      st.down = false;
+      if (st.dragId) {
+        const drop = dragUi.bestDrop(VI, heroId, ids, st.dragId, {...slotArea,scroll:st.slotScroll || 0}, mx, my);
+        const inside = mx >= slotArea.x - 10 && mx <= slotArea.x + slotArea.w + 10 &&
+          my >= slotArea.y - 20 && my <= slotArea.y + slotArea.h + 12;
+        if (drop && inside) {
+          st.chain = drop.ids; st.lastAbc = drop.ids.slice(0,3).join('|');
+          for (const [i,k] of ['SmFusionA','SmFusionB','SmFusionC'].entries()) sv.get(k).setString(drop.ids[i] || '');
+          feedback('');
+        }
+      } else if (!st.drag) handleClick(mx, my);
+      st.dragId = ''; st.drop = null;
+    }
     const rect = (x, y, w, h, fill, outline, ow, alpha) => {
       if (!d) return;
       d.setFillColor(fill); d.setFillOpacity(alpha === undefined ? 255 : alpha);
@@ -2197,13 +2382,20 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
         const created=runtimeScene.createObject('CardText1');
         if(created) {created.setLayer('UI');created.setZOrder(6);extra[slot-13]=created;}
       }
-      const o = slot<=12?O('CardText' + slot):extra[slot-13];
+      let o = slot<=12?O('CardText' + slot):extra[slot-13];
+      if (!o && slot<=12) {
+        const fallback=runtimeScene.__vaFusionFallback ||= {};
+        o=fallback[slot];
+        if (!o) { o=runtimeScene.createObject('CardText1'); o.setLayer('UI'); o.setZOrder(6); fallback[slot]=o; }
+      }
       if (!o) return;
       o.hide(false); o.setX(x); o.setY(y);
       try { o.setScale(1); o.setWrapping(true); o.setWrappingWidth(w); o.setVerticalTextAlignment('top');
         o.setTextAlignment('center'); o.setCharacterSize(h<20?18:24); } catch (e) {}
       try { o.getBehavior('Text').setText(t); } catch (e) {}
       o.setPosition(x,y);
+      o.setOpacity(255);
+      return o;
     };
     const defLine = (label, id) => {
       if (!id) return label + ': - empty -';
@@ -2212,11 +2404,8 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       const lv = VI.masteryOf(heroId, id).Level;
       return label + ': ' + (dd ? dd.name : id) + ' · Lv ' + lv + (ct !== 'None' ? ' · ' + ct : '');
     };
-    const heading = !A ? 'Tap a skill to combine with' : (!B ? 'Select a skill to combine it with' : 'Combine Skills');
+    const heading = 'Drag skills to turns';
     rect(leftX, leftY, leftW, leftH, '20;39;46', '120;155;155', 2);
-    rect(leftX + 8, leftY + 34, leftW - 16, 30, '28;28;48', '90;86;120', 1);
-    rect(leftX + 8, leftY + 68, leftW - 16, 30, '28;28;48', '90;86;120', 1);
-    if (C) rect(leftX + 8, leftY + 102, leftW - 16, 30, '28;28;48', '90;86;120', 1);
     const chk = ids.length >= 2 ? VI.canFuseChain(heroId, ids) : { ok: false, msg: '' };
     const sch = ids.length >= 2 ? VI.scheduleFor(heroId, ids) : null;
     let mech = '';
@@ -2233,10 +2422,17 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       for (const id of ids) { const dd = VI.defById(id); if (dd) for (const t of dd.tags) if (tagsU.indexOf(t) < 0) tagsU.push(t); }
       if ((pk.PerkId === 'hobbyist_first_movement_discount' && tagsU.indexOf('Movement') >= 0) || (pk.PerkId === 'grimoire_first_prop_discount' && tagsU.indexOf('Prop') >= 0)) mech += ' Perk: first ' + (pk.PerkId.indexOf('movement') >= 0 ? 'Movement' : 'Prop') + ' costs 1 less Confidence.';
     }
-    setBox('DetailName', heading, leftX + 10, leftY + 6, leftW - 20, 26);
-    setBox('DetailTags', defLine('A', A), leftX + 12, leftY + 38, leftW - 24, 24);
-    setBox('DetailDesc', defLine('B', B) + (C ? '\n' + defLine('C', C) : '') + (ids.length > 3 ? '\n' + ids.slice(3).map((x8, ix8) => defLine(String(ix8 + 4), x8)).join('\n') : ''), leftX + 12, leftY + 72, leftW - 24, C ? 52 : 24);
-    setBox('DetailMech', mech, leftX + 10, leftY + (C ? 136 : 102), leftW - 20, Math.max(24, leftH - (C ? 136 : 102) - 52));
+    setBox('DetailName', heading, leftX + 10, leftY + 6, leftW - 100, 26);
+    for (const n of ['DetailTags','DetailDesc','DetailMech']) vis(n, false);
+    for (const s of slotLayout) {
+      if (s.headingY < slotArea.y || s.y + s.h > slotArea.y + slotArea.h) continue;
+      if (s.col === 0) cardText('Turn ' + s.turn, slotArea.x, s.headingY + 1, slotArea.w, 20);
+      rect(s.x, s.y, s.w, s.h, s.id ? '27;79;88' : '28;28;48', s.id ? '100;220;224' : '90;86;120', 1);
+      const name = s.id ? (VI.defById(s.id)?.name || s.id) + (s.role === 'release' ? ' (Actual Attack)' : '') : 'Empty';
+      cardText((s.col ? 'B. ' : 'A. ') + name, s.x + 4, s.y + Math.max(3,(s.h-28)/2), s.w - 8, 28);
+    }
+    const inspected = st.inspect && VI.defById(st.inspect);
+    if (inspected && !st.dragId) setBox('DetailMech', inspected.name + ' - ' + inspected.tags.join(' + '), leftX + 10, leftY + leftH - 67, leftW - 20, 22);
     rect(R.combine.x, R.combine.y, R.combine.w, R.combine.h, chk.ok ? '120;90;30' : '60;55;70', chk.ok ? '230;200;120' : '90;86;120', 2);
     cardText(chk.ok ? 'Combine' : 'Combine', R.combine.x + 4, R.combine.y + 8, R.combine.w - 8, 22);
     rect(R.reset.x, R.reset.y, R.reset.w, R.reset.h, '50;45;65', '120;110;160', 1);
@@ -2257,9 +2453,19 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
       const src = sources[i];
       const pre = src.id === A ? 'A: ' : (src.id === B ? 'B: ' : (src.id === C ? 'C: ' : ''));
       const sel = pre !== '';
-      rect(listViewX, y0, listViewW, y1 - y0, sel ? '27;79;88' : '29;49;57', sel ? '100;220;224' : '80;115;120', sel ? 2 : 1);
+      const dragging = st.dragId === src.id;
+      rect(listViewX, y0, listViewW, y1 - y0, sel ? '27;79;88' : '29;49;57', sel ? '100;220;224' : '80;115;120', sel ? 2 : 1, dragging ? 51 : 255);
       const ct = VI.chargeTypeOf(src.id);
-      cardText(pre + src.name + ' [' + src.tags.join('+') + ']' + (ct !== 'None' ? ' ' + ct : '') + ' Lv' + VI.masteryOf(heroId, src.id).Level + ' x' + VI.totalCopies(heroId, src.id), listViewX + 8, y0 + 4, listViewW - 16, Math.max(16, y1 - y0 - 8));
+      const label = cardText(pre + src.name + ' [' + src.tags.join('+') + ']' + (ct !== 'None' ? ' ' + ct : '') + ' Lv' + VI.masteryOf(heroId, src.id).Level + ' x' + VI.totalCopies(heroId, src.id), listViewX + 8, y0 + 4, listViewW - 16, Math.max(16, y1 - y0 - 8));
+      if (label && dragging) label.setOpacity(51);
+    }
+    dragUi.hide(runtimeScene);
+    if (st.dragId) {
+      if (st.drop) {
+        const s = st.drop.slot;
+        dragUi.sprite(runtimeScene, 'landing', st.dragId, s.x, s.y, s.w, s.h, 51);
+      }
+      dragUi.sprite(runtimeScene, 'held', st.dragId, st.dragX - 110, st.dragY - 20, 220, 40, 255);
     }
     rect(R.center.x, R.center.y, R.center.w, R.center.h, '50;45;65', '120;110;160', 1);
     cardText('Center Selection', R.center.x + 4, R.center.y + 5, R.center.w - 8, 20);
@@ -2404,6 +2610,7 @@ gdjs.SkillManagerCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) 
     if (st.tlScroll > tlMax) st.tlScroll = tlMax;
     for (let i = slot + 1; i <= 12; i++) vis('CardText' + i, false);
     for(let i=Math.max(0,slot-12);i<(runtimeScene.__vaFusionTexts||[]).length;i++) runtimeScene.__vaFusionTexts[i]?.hide(true);
+    for(const [i,o] of Object.entries(runtimeScene.__vaFusionFallback||{})) if(Number(i)>slot) o.hide(true);
     for (const t of ['Equip', 'Buy', 'ChangeWeapon', 'Confirm', 'Cancel']) placeBtn(t, 0, 0, 0, 0, false);
     for (const n of ['BtnEquip', 'BtnBuy', 'BtnChangeWeapon', 'BtnConfirm', 'BtnCancel']) vis(n, false);
     if (st.dlg) {
@@ -2574,6 +2781,9 @@ gdjs.SkillManagerCode.userFunc0x57b0bb8 = function GDJSInlineCode(runtimeScene) 
       for (const t of turns) {
         const seen = {};
         for (const s of t.slots) {
+          // A wind-up does not execute its tag. A release can share a turn
+          // with the next wind-up, including another copy of the same skill.
+          if (s.role === 'start') continue;
           const tg = tagOf7(s.id);
           if (tg && seen[tg]) return { ok: false, msg: 'Turn ' + t.turn + ' would hold two ' + tg + ' skills - matching tags cannot share a turn. Pick a different tag for one box in Turn ' + t.turn + '.' };
           if (tg) seen[tg] = true;

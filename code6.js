@@ -1007,6 +1007,7 @@ gdjs.SettingsCode.GDPanelStripObjects3.length = 0;
 gdjs.SettingsCode.GDPanelStripObjects4.length = 0;
 
 gdjs.SettingsCode.eventsList7(runtimeScene);
+globalThis.VaultarisSettings.update(runtimeScene);
 gdjs.SettingsCode.GDTitleTextObjects1.length = 0;
 gdjs.SettingsCode.GDTitleTextObjects2.length = 0;
 gdjs.SettingsCode.GDTitleTextObjects3.length = 0;

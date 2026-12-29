@@ -243,14 +243,23 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   const first = (n) => { const a = objs(n); return a.length > 0 ? a[0] : null; };
   const setText = (o, s) => { if (!o) return; try { const b = o.getBehavior('Text'); if (b.getText() !== s) b.setText(s); } catch (e) {} };
   const show = (o, v) => { if (!o) return; try { o.hide(!v); } catch (e) {} };
-  const place = (o, x, y, w, h) => { if (!o) return; try { o.setPosition(x, y); } catch (e) {} if (w !== undefined) { try { o.setWidth(w); } catch (e) {} } if (h !== undefined) { try { o.setHeight(h); } catch (e) {} } };
+  const place = (o, x, y, w, h) => {
+    if (!o) return;
+    if (typeof o.setCharacterSize === 'function') {
+      o.setScale(1); o.setWrapping(true); o.setWrappingWidth(Math.max(1,w || 1));
+      o.setVerticalTextAlignment('top'); o.setZOrder(4); o.setPosition(x,y); return;
+    }
+    if (typeof o.setSize === 'function') o.setSize(w,h);
+    else { if (w !== undefined) o.setWidth(w); if (h !== undefined) o.setHeight(h); }
+    o.setPosition(x,y);
+  };
   const setOp = (o, v) => { if (!o) return; try { o.setOpacity(v); } catch (e) {} };
   const W = ui.getCameraWidth(0), H = ui.getCameraHeight(0);
   const M = 16;
-  const maxW = 720;
+  const maxW = 1200;
   const cw = Math.min(W - 2 * M, maxW);
   const cx = Math.round((W - cw) / 2);
-  const narrow = cw < 520;
+  const narrow = cw < 650;
   const hid = gv.get('SelectedHeroId').getAsString() || 'hero_bully';
   let hero = null;
   try {
@@ -302,12 +311,12 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   // ---- layout metrics ----
   const P = narrow ? 20 : 28;
   const fName = narrow ? 20 : 30;
-  const fBody = narrow ? 14 : 22;
-  const fSmall = narrow ? 13 : 18;
+  const fBody = narrow ? 18 : 24;
+  const fSmall = narrow ? 16 : 20;
   const lineH = Math.round(fBody * 1.3);
-  let rowH = narrow ? 64 : 72;
-  const btnH = 64;
-  const btnW = 160;
+  let rowH = narrow ? 76 : 94;
+  const btnH = 54;
+  const btnW = narrow ? 108 : 150;
   const panelY = 140;
   const availH = H - panelY - M;
   const gapA = narrow ? 8 : 10;
@@ -326,12 +335,23 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   }
   const panelH = Math.min(availH, contentH);
   place(first('StatusPanel'), cx, panelY, cw, panelH);
+  first('StatusPanel')?.setZOrder(1);
+  const buttons = runtimeScene.__vaStatusPanels || (runtimeScene.__vaStatusPanels = []);
+  const buttonPanel = (i, x, y, w, h, active) => {
+    if (!buttons[i]) {
+      buttons[i] = runtimeScene.createObject('PanelStandard');
+      buttons[i].setLayer('UI'); buttons[i].setZOrder(2);
+    }
+    place(buttons[i], x, y, w, h);
+    buttons[i].setOpacity(active ? 255 : 110);
+  };
   const px = cx + P;
   const pw = cw - 2 * P;
   let y = panelY + P;
 
   // ---- profile ----
   place(first(PORT[hid] || 'PortraitBully'), px, y, ps, ps);
+  first(PORT[hid] || 'PortraitBully')?.setZOrder(3);
   const tx = px + ps + 14;
   const tw = pw - ps - 14;
   const nameT = first('NameText');
@@ -345,10 +365,11 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   // ---- EXP bar ----
   const barW = pw, barH = 14;
   place(first('ExpBarBg'), px, y, barW, barH);
+  first('ExpBarBg')?.setZOrder(2);
   const ratio = Math.max(0, Math.min(1, heroXP / Math.max(1, xpNext)));
   const fillW = Math.round(barW * ratio);
   const barFill = first('ExpBarFill');
-  if (barFill) { place(barFill, px, y, Math.max(0, fillW), barH); show(barFill, fillW > 0); }
+  if (barFill) { place(barFill, px, y, Math.max(0, fillW), barH); barFill.setZOrder(3); show(barFill, fillW > 0); }
   y += barH + gapA;
 
   // ---- stats rows ----
@@ -373,10 +394,11 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
       place(stT, px, ry + 6, textW, rowH - 12);
     }
     const bx = px + pw - btnW;
-    if (plusBgs[i]) place(plusBgs[i], bx, ry, btnW, btnH);
+    if (plusBgs[i]) show(plusBgs[i], false);
+    buttonPanel(i, bx, ry, btnW, btnH, can);
     const bt = first(s.btn);
     if (bt) {
-      try { bt.setCharacterSize(fSmall); bt.setColor(can ? '216;178;74' : '130;140;150'); bt.setTextAlignment('center'); bt.setZOrder(3); } catch (e) {}
+      try { bt.setCharacterSize(fSmall); bt.setColor(can ? '235;205;130' : '165;180;188'); bt.setTextAlignment('center'); bt.setZOrder(4); } catch (e) {}
       setText(bt, capped ? (s.short + ' max') : ('+ ' + s.short));
       let th = 21;
       try { const bb = bt.getRendererObject().getLocalBounds(); if (bb && bb.height > 0) th = bb.height; } catch (e) {}
@@ -401,10 +423,11 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   const actLabels = ['Revert', 'Confirm'];
   for (let i = 0; i < 2; i++) {
     const ax = actX0 + i * (actW + 12);
-    if (actBgs[i]) { place(actBgs[i], ax, actY, actW, actH); setOp(actBgs[i], dirty ? 255 : 51); }
+    if (actBgs[i]) show(actBgs[i], false);
+    buttonPanel(i + 3, ax, actY, actW, actH, dirty);
     const bt = actBtns[i];
     if (bt) {
-      try { bt.setCharacterSize(fSmall); bt.setColor(dirty ? '216;178;74' : '130;140;150'); bt.setTextAlignment('center'); bt.setZOrder(3); } catch (e) {}
+      try { bt.setCharacterSize(fSmall); bt.setColor(dirty ? '235;205;130' : '165;180;188'); bt.setTextAlignment('center'); bt.setZOrder(4); } catch (e) {}
       setText(bt, actLabels[i]);
       let th2 = 21;
       try { const bb = bt.getRendererObject().getLocalBounds(); if (bb && bb.height > 0) th2 = bb.height; } catch (e) {}

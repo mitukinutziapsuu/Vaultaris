@@ -92,6 +92,7 @@ if (isConditionTrue_0) {
 };
 
 gdjs.evtsExt__VaultarisMusic__EnterCombatMusic.func = function(runtimeScene, parentEventsFunctionContext) {
+  if (globalThis.VaultarisAudio && !VaultarisAudio.enabled()) return;
 let scopeInstanceContainer = null;
 var eventsFunctionContext = {
   _objectsMap: {

@@ -59,6 +59,15 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     await shot('vaultaris-skills');
     const click=async (x,y)=>{const p=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),p=s.getLayer('UI').convertInverseCoords(${x},${y}),b=document.querySelector('canvas').getBoundingClientRect();return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});await sleep(90);await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});await sleep(300);};
+    async function dragSkill(a,b,shotName) {
+  const point=async (x,y)=>evaluate('(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),p=s.getLayer("UI").convertInverseCoords('+x+','+y+'),r=document.querySelector("canvas").getBoundingClientRect();return {x:r.left+p[0]*r.width/__vaultarisGame.getGameResolutionWidth(),y:r.top+p[1]*r.height/__vaultarisGame.getGameResolutionHeight()};})()');
+  const p=await point(...a), q=await point(...b);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...p});
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});
+  for(let i=1;i<=8;i++){await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x:p.x+(q.x-p.x)*i/8,y:p.y+(q.y-p.y)*i/8});await sleep(60);}
+  if(shotName) await shot(shotName);
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...q});await sleep(350);
+}
     const bounds=await evaluate(`(()=>{const u=__vaultarisGame.getSceneStack().getCurrentScene().getLayer('UI');return {w:u.getCameraWidth(),h:u.getCameraHeight(),l:u.getCameraX()-u.getCameraWidth()/2,t:u.getCameraY()-u.getCameraHeight()/2};})()`);
     const M=Math.max(12,Math.floor((bounds.w-Math.min(bounds.w,1800))/2));
     const hdr=bounds.h<800?48:56;
@@ -107,7 +116,8 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       Array.from({length:12},(_,i)=>s.getObjects('CardText'+(i+1))[0]).find(x=>x&&!x.isHidden()&&x.getBehavior('Text').getText().includes('[Attack]'));
       return o && [o.getX()+o.getWrappingWidth()/2,o.getY()+12];})()`);
     if(!sourcePos) throw Error('No visible combine source');
-    await click(...sourcePos);
+    const destination=await evaluate('(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),r=s.__fus.slotLayout.find(x=>x.turn===2&&x.col===0);return [r.x+r.w/2,r.y+r.h/2];})()');
+    await dragSkill(sourcePos,destination,"fusion-drag-preview");
     if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('SmFusionA').getAsString()")) throw Error('Combine source did not select');
     await shot('vaultaris-combine-selected');
     await clickTarget('Back');
