@@ -349,9 +349,9 @@ globalThis.VaultarisExportUi = (() => {
     const cols = Math.round(sv.get('BoardCols').getAsNumber());
     const rows = Math.round(sv.get('BoardRows').getAsNumber());
     const ts = sv.get('TileSize').getAsNumber();
-    if (cols < 9 || rows < 9 || !(ts > 0)) return;
+    if (cols < 1 || rows < 1 || !(ts > 0)) return;
     const world = scene.getLayer('');
-    const w = ui.getWidth(), h = ui.getHeight();
+    const w = ui.getCameraWidth(), h = ui.getCameraHeight();
     const key = [cols,rows,ts,w,h].join(':');
     if (scene.__vaFitKey !== key) {
       scene.__vaFitKey = key;
@@ -365,7 +365,9 @@ globalThis.VaultarisExportUi = (() => {
       sv.get('BattleZoom').setNumber(scene.__vaFitZoom);
       sv.get('BattleZoomTgt').setNumber(scene.__vaFitZoom);
     }
-    if (input.down) scene.__vaFitActive = false;
+    // A deliberate zoom, pan or recenter takes precedence over initial framing.
+    if (Math.abs(sv.get('BattleZoomTgt').getAsNumber() - scene.__vaFitZoom) > 0.002)
+      scene.__vaFitActive = false;
     if (!scene.__vaFitActive) return;
     const z = scene.__vaFitZoom;
     world.setCameraZoom(z);

@@ -9574,6 +9574,9 @@ gdjs.BattleCode.userFunc0x2770ac0(runtimeScene);
 };gdjs.BattleCode.userFunc0x27b6008 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   const sv = runtimeScene.getVariables();
+  // Preserve the planner's movement destination. An attack target is not a move.
+  if (sv.get('CommittedAspects').getChildrenCount() > 0 ||
+      sv.get('PlayerActionType').getAsString() !== 'Move') return;
   sv.get('CommittedX').setNumber(sv.get('CommittedAttackTX').getAsNumber());
   sv.get('CommittedY').setNumber(sv.get('CommittedAttackTY').getAsNumber());
 };
@@ -22340,7 +22343,11 @@ const eTags = tagsOf(sv.get('EnemyAttackId').getAsString());
 if (eTags && !eTags.includes('Attack')) eAtk.length = 0;
 const pSet = {}; pAtk.forEach(c => pSet[c.x + ',' + c.y] = true);
     const hv = hero.getVariables(), ev = enemy.getVariables();
-    const pMove = sv.get('PlayerActionType').getAsString() === 'Buff' ? [] : path(Math.round(hv.get('GX').getAsNumber()), Math.round(hv.get('GY').getAsNumber()), Math.round(sv.get('CommittedX').getAsNumber()), Math.round(sv.get('CommittedY').getAsNumber()));
+    const pa = sv.get('CommittedAspects');
+    let explicitMove = sv.get('PlayerActionType').getAsString() === 'Move';
+    for (let i = 0; i < pa.getChildrenCount(); i++)
+      if (pa.getChildAt(i).getChild('Tag').getAsString() === 'Movement') explicitMove = true;
+    const pMove = explicitMove ? path(Math.round(hv.get('GX').getAsNumber()), Math.round(hv.get('GY').getAsNumber()), Math.round(sv.get('CommittedX').getAsNumber()), Math.round(sv.get('CommittedY').getAsNumber())) : [];
     const eMove = path(Math.round(ev.get('GX').getAsNumber()), Math.round(ev.get('GY').getAsNumber()), Math.round(sv.get('EnemyCommitX').getAsNumber()), Math.round(sv.get('EnemyCommitY').getAsNumber()));
     const pMoveSet = {}; pMove.forEach(c => pMoveSet[c.x + ',' + c.y] = true);
     pMove.forEach(c => spawn('PlayerMoveIndicator', c.x, c.y, c.angle, 'IndicateDirection', 6, 0, 0));
@@ -23787,6 +23794,7 @@ gdjs.BattleCode.userFunc0x5c9add8 = function GDJSInlineCode(runtimeScene) {
       try { const vc = runtimeScene.__vc; if (vc && vc.resetPlan) vc.resetPlan(); } catch (e) {}
     }
     if (st.panActive) {
+      runtimeScene.__vaFitActive = false;
       const zoom = Math.max(0.01, base.getCameraZoom() || 1);
       sv.get('CamOffX').setNumber(st.sox - dx / zoom);
       sv.get('CamOffY').setNumber(st.soy - dy / zoom);
@@ -23794,6 +23802,7 @@ gdjs.BattleCode.userFunc0x5c9add8 = function GDJSInlineCode(runtimeScene) {
   }
   if (justUp) {
     if (st.centerDown && overCenter) {
+      runtimeScene.__vaFitActive = false;
       sv.get('CamMode').setString('player');
       sv.get('CamOffX').setNumber(0);
       sv.get('CamOffY').setNumber(0);

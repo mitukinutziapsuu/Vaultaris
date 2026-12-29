@@ -7835,14 +7835,30 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       if (dist <= npc.radius * TS && dist < nearestDist) { nearest = { npc: npc, o: o }; nearestDist = dist; }
     }
   }
+  // A separate panel keeps the interaction distinct from the enemy Fight prompt.
+  let talkPanel = runtimeScene.__npcTalkPanel;
+  if (!talkPanel && promptT) {
+    talkPanel = runtimeScene.createObject('long_button');
+    if (talkPanel) { talkPanel.setLayer('UI'); runtimeScene.__npcTalkPanel = talkPanel; }
+  }
+  let talkRect = null;
   if (!dlgOpen && nearest && promptT) {
     const c = toUI(nearest.o.getX() + nearest.o.getWidth() / 2, nearest.o.getY());
-    show(promptT, true);
-    setText(promptT, 'Talk');
-    try { promptT.setCharacterSize(20); } catch (e) {}
-    promptT.setPosition(c[0] - 30, c[1] - 34);
-    try { promptT.setWidth(60); } catch (e) {}
-  } else if (!dlgOpen) show(promptT, false);
+    const left = ui.getCameraX() - W / 2, top = ui.getCameraY() - H / 2;
+    const bw = 180, bh = 64;
+    const x = Math.max(left + 12, Math.min(left + W - bw - 12, c[0] - bw / 2));
+    const y = Math.max(top + 12, Math.min(top + H - bh - 12, c[1] - bh - 12));
+    talkRect = {x,y,w:bw,h:bh};
+    if (talkPanel) {
+      talkPanel.setPosition(x,y); talkPanel.setSize(bw,bh); talkPanel.setZOrder(75); show(talkPanel,true);
+    }
+    show(promptT, true); setText(promptT, 'Talk');
+    try {
+      promptT.setFontName('4ed887fa224fadf24f2c8d74bd2c51a675c8400c8f026df79858008de8b134b5_TinyRPG-FineFantasyStrategies.ttf');
+      promptT.setCharacterSize(28); promptT.setTextAlignment('center'); promptT.setColor('255;218;135');
+      promptT.setPosition(x,y + 14); promptT.setWidth(bw); promptT.setZOrder(76);
+    } catch (e) {}
+  } else { show(talkPanel,false); show(promptT,false); }
   const openDialogue = (npc) => {
     const p = progress();
     if (!p.SeenOnce || typeof p.SeenOnce !== 'object') p.SeenOnce = {};
@@ -7869,8 +7885,9 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
   if (!dlgOpen && nearest && !st.rearm && (keyE || justPressed)) {
     let ok = keyE;
     if (!ok && justPressed && px !== null) {
-      const c = toUI(nearest.o.getX() + nearest.o.getWidth() / 2, nearest.o.getY());
-      const inPrompt = px >= c[0] - 40 && px <= c[0] + 40 && py >= c[1] - 40 && py <= c[1] + 4;
+      const u = ui.convertCoords(px, py);
+      const inPrompt = talkRect && u[0] >= talkRect.x && u[0] <= talkRect.x + talkRect.w &&
+        u[1] >= talkRect.y && u[1] <= talkRect.y + talkRect.h;
       const wp = [0, 0];
       try { base.convertCoords(px, py, 0, wp); } catch (e) {}
       const inNpc = wp[0] >= nearest.o.getAABBLeft() && wp[0] <= nearest.o.getAABBRight() && wp[1] >= nearest.o.getAABBTop() && wp[1] <= nearest.o.getAABBBottom();
@@ -7908,7 +7925,11 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     st.nextRect = { x: nbX, y: nbY, w: nbW, h: nbH };
     if (!st.rearm && (keyAdvance || justPressed)) {
       let ok = keyAdvance;
-      if (!ok && justPressed && px !== null && st.nextRect) ok = px >= st.nextRect.x && px <= st.nextRect.x + st.nextRect.w && py >= st.nextRect.y && py <= st.nextRect.y + st.nextRect.h;
+      if (!ok && justPressed && px !== null && st.nextRect) {
+        const u = ui.convertCoords(px, py);
+        ok = u[0] >= st.nextRect.x && u[0] <= st.nextRect.x + st.nextRect.w &&
+          u[1] >= st.nextRect.y && u[1] <= st.nextRect.y + st.nextRect.h;
+      }
       if (ok) {
         if (idx >= lines.length - 1) closeDialogue();
         else { sv.get('NpcLineIndex').setNumber(idx + 1); st.rearm = true; }

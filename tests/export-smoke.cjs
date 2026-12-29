@@ -176,15 +176,23 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     await clickAt(confirmPoint);
     const released=await evaluate(`(()=>{const v=__vaultarisGame.getSceneStack().getCurrentScene().getVariables();
       return {state:v.get('BattleState').getAsString(),attack:v.get('CommittedAttackId').getAsString(),
+        x:v.get('CommittedX').getAsNumber(),y:v.get('CommittedY').getAsNumber(),
         chain:v.get('ChargeChain').getAsString()};})()`);
     if(!['PlayerCommitted','RevealIntents','Movement','Attack','MovementPhase','AttackPhase'].includes(released.state) ||
-       released.attack!=='skill_sucker_punch' || released.chain)
+       released.attack!=='skill_sucker_punch' || released.chain || released.x!==0 || released.y!==0)
       throw Error('CP2 did not release '+JSON.stringify(released));
     console.log('Forced Flailing Punch pointer sequence passed');
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);
       console.log('Viewport',width,height,await evaluate("(()=>{let s=__vaultarisGame.getSceneStack().getCurrentScene(),l=s.getLayer('UI');return {width:l.getCameraWidth(),height:l.getCameraHeight(),buttons:['BtnMeleeBg','BtnRangedBg','BtnSkillBg','BtnBuffBg'].map(n=>{let o=s.getObjects(n)[0];return o&&[o.getX(),o.getY()]})}})()"));
+      const frame=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
+        const ui=s.getLayer('UI'), world=s.getLayer(''),ts=v.get('TileSize').getAsNumber();
+        const p=world.convertInverseCoords(v.get('OriginX').getAsNumber()+v.get('BoardCols').getAsNumber()*ts/2,
+          v.get('OriginY').getAsNumber()+v.get('BoardRows').getAsNumber()*ts/2);
+        const u=ui.convertCoords(p[0],p[1]);
+        return {centerError:u[0]-ui.getCameraX(),fit:s.__vaFitActive};})()`);
+      if(frame.fit && Math.abs(frame.centerError)>2) throw Error('Board not centered '+JSON.stringify(frame));
     }
     function combatChecks() {
       const game=window.__vaultarisGame, scene=game.getSceneStack().getCurrentScene();
@@ -366,6 +374,35 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       return {id,npcs};
     })()`);
     console.log('Level 11 NPC',npcCheck);
+    // Place the NPC next to the hero in the test scene, then use the rendered
+    // Talk button through the same pointer path as a player.
+    await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      const v=s.getVariables(),g=__vaultarisGame.getVariables();
+      g.get('EncounterActive').setBoolean(false);g.get('TutorialEnabled').setBoolean(false);
+      v.get('AdvCombatActive').setBoolean(false);v.get('TutModalOpen').setBoolean(false);
+      v.get('TutActive').setBoolean(false);
+      const h=s.getObjects('Adventurer')[0], n=s.getObjects('NpcToken').find(o=>o.__npcId==='deckhand');
+      n.setPosition(h.getX()+h.getWidth()/2-n.getWidth()/2,h.getY()+h.getHeight()/2-n.getHeight()/2);return true;})()`);
+    await sleep(500);
+    const talkPoint=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),o=s.__npcTalkPanel;
+      if(!o || o.isHidden()) {
+        const v=s.getVariables(), h=s.getObjects('Adventurer')[0], n=s.getObjects('NpcToken').find(x=>x.__npcId==='deckhand');
+        throw Error('Talk popup missing '+JSON.stringify({panel:!!o,hidden:o?.isHidden(),
+          flags:['AdvMapLoaded','AdvCombatActive','TutModalOpen','NpcDialogueOpen'].map(k=>[k,v.get(k).getAsBoolean()]),
+          hero:h&&[h.getX(),h.getY(),h.getWidth(),h.getHeight()],npc:n&&[n.getX(),n.getY(),n.getWidth(),n.getHeight()]}));
+      }
+      const p=s.getLayer('UI').convertInverseCoords(o.getX()+o.getWidth()/2,o.getY()+o.getHeight()/2);
+      const b=document.querySelector('canvas').getBoundingClientRect();
+      return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+        y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...talkPoint});
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...talkPoint});
+    await sleep(100);
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...talkPoint});
+    await sleep(300);
+    if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene().getVariables().get('NpcDialogueOpen').getAsBoolean()"))
+      throw Error('Talk popup did not open dialogue');
+    console.log('Level 11 Talk popup pointer check passed');
     console.log('Exceptions',JSON.stringify(errors.slice(0,8)));
     if(errors.length)process.exitCode=1;
   } finally {socket?.close();browser.kill();server.close();}

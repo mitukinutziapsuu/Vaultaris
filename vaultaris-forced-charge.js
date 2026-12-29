@@ -43,7 +43,7 @@ globalThis.VaultarisForcedCharge = (() => {
       if (p && standalone(p.skillId)) {
         const release = !!p.forced, cost = phaseCost(p.skillId, release);
         if (p.picks.length < p.required.length) return label();
-        return (release ? 'Commit' : 'Charge') + ' (' + cost + ' Confidence) CP' + (release ? '2' : '1') + '/2';
+        return (release ? 'Commit' : 'Charge') + ' (' + cost + ' Confidence)';
       }
       return label();
     };
