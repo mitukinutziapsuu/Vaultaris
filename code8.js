@@ -4479,6 +4479,7 @@ gdjs.AdventureCode.userFunc0x41d0f10(runtimeScene);
   // Water Deck spotting is discovered only after the enemy becomes alerted.
   for (const o of runtimeScene.getObjects('EnemyBatch4')) {
     const v = o.getVariables(), id = v.get('EnemyId').getAsString();
+    if (VaultarisBosses.get(id) && v.get('State').getAsString() === 'Alerted') discover(VaultarisBosses.key(id,5));
     if (VaultarisWaterBehaviors.row(id) && v.get('State').getAsString() === 'Alerted')
       discover(VaultarisWaterBehaviors.key(id, 'spot'));
   }
@@ -8189,7 +8190,7 @@ gdjs.AdventureCode.userFunc0x3503b48 = function GDJSInlineCode(runtimeScene, obj
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
   if (!sv.get('AdvMapLoaded').getAsBoolean()) return;
-  const PREFIX = { 'enemy_barnaclepup': 'BarnaclePup', 'enemy_driftcrab': 'DriftCrab', 'enemy_netsnatcher': 'NetSnatcher', 'enemy_buoymimic': 'BuoyMimic', 'enemy_saltfinskipper': 'SaltfinSkipper', 'enemy_lanternleech': 'LanternLeech', 'enemy_mooringwraith': 'MooringWraith', 'enemy_kelpstrangler': 'KelpStrangler', 'enemy_foamprowler': 'FoamProwler', 'enemy_powdergull': 'PowderGull', 'enemy_ropedancer': 'RopeDancer', 'enemy_splinterback': 'Splinterback', 'enemy_cargomaw': 'CargoMaw', 'enemy_drownedherald': 'DrownedHerald', 'enemy_pearlsentinel': 'PearlSentinel', 'enemy_wakestalker': 'WakeStalker', 'enemy_tempestray': 'TempestRay', 'enemy_grudgesailor': 'GrudgeSailor', 'enemy_blacktideoracle': 'BlacktideOracle', 'enemy_abysscourier': 'AbyssCourier', 'enemy_fleetdevourer': 'FleetDevourer', 'enemy_rusthookhermit': 'RusthookHermit', 'enemy_tideledger': 'TideLedger', 'enemy_shellbastion': 'ShellBastion', 'enemy_bellkeepereel': 'BellkeeperEel', 'enemy_brinealchemist': 'BrineAlchemist', 'enemy_reefexecutioner': 'ReefExecutioner', 'enemy_anchorgolem': 'AnchorGolem', 'enemy_dreadhelmsman': 'DreadHelmsman', 'enemy_admiraldrowned': 'AdmiralDrowned', 'boss_bellbackwarden': 'BellbackWarden', 'boss_departuretidemill': 'DepartureTidemill' };
+  const PREFIX = { 'enemy_barnaclepup': 'BarnaclePup', 'enemy_driftcrab': 'DriftCrab', 'enemy_netsnatcher': 'NetSnatcher', 'enemy_buoymimic': 'BuoyMimic', 'enemy_saltfinskipper': 'SaltfinSkipper', 'enemy_lanternleech': 'LanternLeech', 'enemy_mooringwraith': 'MooringWraith', 'enemy_kelpstrangler': 'KelpStrangler', 'enemy_foamprowler': 'FoamProwler', 'enemy_powdergull': 'PowderGull', 'enemy_ropedancer': 'RopeDancer', 'enemy_splinterback': 'Splinterback', 'enemy_cargomaw': 'CargoMaw', 'enemy_drownedherald': 'DrownedHerald', 'enemy_pearlsentinel': 'PearlSentinel', 'enemy_wakestalker': 'WakeStalker', 'enemy_tempestray': 'TempestRay', 'enemy_grudgesailor': 'GrudgeSailor', 'enemy_blacktideoracle': 'BlacktideOracle', 'enemy_abysscourier': 'AbyssCourier', 'enemy_fleetdevourer': 'FleetDevourer', 'enemy_rusthookhermit': 'RusthookHermit', 'enemy_tideledger': 'TideLedger', 'enemy_shellbastion': 'ShellBastion', 'enemy_bellkeepereel': 'BellkeeperEel', 'enemy_brinealchemist': 'BrineAlchemist', 'enemy_reefexecutioner': 'ReefExecutioner', 'enemy_anchorgolem': 'AnchorGolem', 'enemy_dreadhelmsman': 'DreadHelmsman', 'enemy_admiraldrowned': 'AdmiralDrowned', 'boss_bellbackwarden': 'BellbackWarden', 'boss_departuretidemill': 'DepartureTidemill', 'boss_keelbreaker': 'Keelbreaker', 'boss_ledgermatron': 'LedgerMatron', 'boss_reefwarden': 'ReefWarden', 'boss_belltitan': 'BellTitan', 'boss_brinemaster': 'BrineMaster', 'boss_pearlsovereign': 'PearlSovereign', 'boss_stormkeel': 'StormKeel', 'boss_blacktidecaptain': 'BlacktideCaptain' };
   const pgx = Math.round(sv.get('AdvGX').getAsNumber()), pgy = Math.round(sv.get('AdvGY').getAsNumber());
   const rangeOf = (eid) => { try { const defs = gv.get('EnemyDefinitions'); for (let i = 0; i < defs.getChildrenCount(); i++) { const d = defs.getChildAt(i); if (d.hasChild('Id') && d.getChild('Id').getAsString() === eid && d.hasChild('DetectRange')) return Math.round(d.getChild('DetectRange').getAsNumber()) || 4; } } catch (eR) {} return 4; };
   for (const o of objects) {
@@ -8199,10 +8200,13 @@ gdjs.AdventureCode.userFunc0x3503b48 = function GDJSInlineCode(runtimeScene, obj
     const gx = Math.round(v.get('GX').getAsNumber()), gy = Math.round(v.get('GY').getAsNumber());
     const cheb = Math.max(Math.abs(gx - pgx), Math.abs(gy - pgy));
     const rng = rangeOf(eid);
-    const alerted = cheb <= rng;
+    const facing=v.get('Facing').getAsString();
+    const f=({Up:[0,-1],Down:[0,1],Left:[-1,0],Right:[1,0]})[facing]||[0,1];
+    const bossKit=VaultarisBosses.get(eid);
+    const alerted = bossKit?VaultarisBosses.detects(eid,gx,gy,pgx,pgy,f[0],f[1]):cheb <= rng;
     try { v.get('State').setString(alerted ? 'Alerted' : 'Neutral'); } catch (eS) {}
     try { const want = alerted ? PREFIX[eid] + '_TelegraphAttack' : PREFIX[eid] + '_Idle'; if (o.getAnimationName() !== want) o.setAnimationName(want); const fl = o.getBehavior('Flippable'); if (fl) fl.flipX(pgx < gx); } catch (eA) {}
-    if (alerted && cheb <= 1 && !v.get('EncounterFired').getAsBoolean() && !sv.get('AdvCombatActive').getAsBoolean() && !gv.get('EncounterActive').getAsBoolean() && Date.now() / 1000 >= gv.get('S5CooldownUntil').getAsNumber()) {
+    if (alerted && (bossKit || cheb <= 1) && !v.get('EncounterFired').getAsBoolean() && !sv.get('AdvCombatActive').getAsBoolean() && !gv.get('EncounterActive').getAsBoolean() && Date.now() / 1000 >= gv.get('S5CooldownUntil').getAsNumber()) {
       const heroes = runtimeScene.getObjects('Adventurer');
       const layer = runtimeScene.getLayer('');
       gv.get('SnapMapId').setString(sv.get('AdvLoadedMapId').getAsString());

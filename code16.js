@@ -1083,7 +1083,11 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
     if (sel !== st.lastSel) { sv.get('AlmBehScrollPx').setNumber(0); sv.get('AlmMechScrollPx').setNumber(0); st.lastSel = sel; }
     if (sel >= 0) {
       const id = unlocked[sel];
-      if (VaultarisWaterBehaviors.row(id)) {
+      if (VaultarisBosses.get(id)) {
+        const view=VaultarisBosses.view(id,disc);
+        st.behLines=wrapLines(view.behaviors,Math.max(8,Math.floor((behW-2*P-18)/12)));
+        st.mechLines=wrapLines(view.mechanics.length?view.mechanics:['Observe this boss to reveal its mechanics.'],Math.max(8,Math.floor((mechW-2*P-18)/12)));
+      } else if (VaultarisWaterBehaviors.row(id)) {
         let range = 4;
         const defs = gv.get('EnemyDefinitions');
         for (let i = 0; i < defs.getChildrenCount(); i++) {
@@ -1226,6 +1230,7 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
   setBarD('AlmScrollTrack3', 'AlmScrollThumb3', mechX + mechW - P - 10, mechVpY, 10, mechVpH, mechVis / Math.max(1, st.mechLines.length), mechMax > 0 ? mechOff / mechMax : 0, mechMax > 0);
   const detTxt = first('DetailText');
   if (detTxt) { if (!detTxt._almFont) { detTxt._almFont = true; try { detTxt.setCharacterSize(24); } catch (e) {} } wrapW(detTxt, behW - 2 * P - 18); setText(detTxt, st.behLines.slice(behOff, behOff + behVis).join('\n')); place(detTxt, behX + P, behVpY + LINEH / 2, behW - 2 * P - 18, behVpH); }
+  if(detTxt) VaultarisBosses.almanac(runtimeScene,unlocked[sel],st.behLines.slice(0,behOff+behVis),behOff,behX+P,behVpY+LINEH/2,LINEH,detTxt);
   const mechTxt = first('MechanicsText');
   if (mechTxt) { if (!mechTxt._almFont) { mechTxt._almFont = true; try { mechTxt.setCharacterSize(24); } catch (e) {} } wrapW(mechTxt, mechW - 2 * P - 18); setText(mechTxt, st.mechLines.slice(mechOff, mechOff + mechVis).join('\n')); place(mechTxt, mechX + P, mechVpY + LINEH / 2, mechW - 2 * P - 18, mechVpH); }
   VaultarisAlmanacArt.hide(runtimeScene);

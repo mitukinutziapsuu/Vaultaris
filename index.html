@@ -157,6 +157,10 @@
 <script src="vaultaris-level-nav.js"></script>
 <script src="vaultaris-almanac-art.js"></script>
 <script src="vaultaris-loading.js"></script>
+<script src="vaultaris-control.js"></script>
+<script src="vaultaris-bosses.js"></script>
+<script src="vaultaris-animated-art.js"></script>
+<script src="vaultaris-boss-effects.js"></script>
 <script src="vaultaris-enemy-parry.js"></script>
 </head>
 <body>
@@ -176,7 +180,9 @@
         //Initialization
         VaultarisLoading.install();
         const battleStep=gdjs.BattleCode.func;
-        gdjs.BattleCode.func=function(scene){battleStep(scene);VaultarisEnemyParry.update(scene);};
+        gdjs.BattleCode.func=function(scene){battleStep(scene);VaultarisEnemyParry.update(scene);VaultarisBossEffects.battle(scene);};
+        const adventureStep=gdjs.AdventureCode.func;
+        gdjs.AdventureCode.func=function(scene){adventureStep(scene);VaultarisBossEffects.adventure(scene);};
         var game = new gdjs.RuntimeGame(gdjs.projectData, gdjs.runtimeGameOptions);
         VaultarisExportUi.primeButtonTextures(game);
         if (new URLSearchParams(location.search).has('test')) window.__vaultarisGame = game;
@@ -188,10 +194,8 @@
         game.getRenderer().bindStandardEvents(game.getInputManager(), window, document);
 
         //Load all assets and start the game
-        const finishLoading=VaultarisLoading.startup(game);
         game.loadAllAssets(function() {
             game.startGameLoop();
-            finishLoading();
         });
     })();
 

@@ -50,12 +50,13 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     const go=async name=>{await evaluate("__vaultarisGame.getSceneStack().replace('"+name+"',true);true");for(let i=0;i<90;i++){await sleep(1000);try{if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene()?.getName()===\x27"+name+"\x27"))break;}catch{}}await sleep(700);};
     const shot=async name=>{if(!process.env.VA_MENU_CAPTURE)return;const p=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(process.env.VA_MENU_CAPTURE,name+'.png'),Buffer.from(p.data,'base64'));};
 
-    await evaluate(`gdjs.evtTools.runtimeScene.replaceScene(__vaultarisGame.getSceneStack().getCurrentScene(),'LevelsList',false);true`);
+    await go('MainMenu');
+    await evaluate(`gdjs.evtTools.runtimeScene.replaceScene(__vaultarisGame.getSceneStack().getCurrentScene(),'CharacterSelect',false);true`);
     await sleep(100);
     if(!await evaluate("!!document.querySelector('#va-loading')"))throw Error('Loading overlay missing');
     await shot('loading-transition');
-    for(let i=0;i<90;i++){await sleep(100);if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene()?.getName()==='LevelsList' && !document.querySelector('#va-loading')"))break;}
-    if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene()?.getName()==='LevelsList'"))throw Error('Transition did not finish');
+    for(let i=0;i<90;i++){await sleep(100);if(await evaluate("__vaultarisGame.getSceneStack().getCurrentScene()?.getName()==='CharacterSelect' && !document.querySelector('#va-loading')"))break;}
+    if(!await evaluate("__vaultarisGame.getSceneStack().getCurrentScene()?.getName()==='CharacterSelect'"))throw Error('Transition did not finish');
     await evaluate("__vaultarisGame.getVariables().get('TutorialEnabled').setBoolean(false);true");
     await go('Battle');
     const check=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),e=s.getObjects('EnemyToken')[0]||s.createObject('EnemyToken');

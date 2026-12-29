@@ -4021,6 +4021,8 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
           sv.get('BattleState').setString('RevealIntents');
           try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText(nm + ' waits in the shadows'); } catch (eSay) {}
         }
+      } else if (VaultarisBosses.get(eid) && !sv.get('EnemyActionCommitted').getAsBoolean() && VaultarisBosses.plan(runtimeScene,foe,hero,eid,nm)) {
+        // Water Deck boss plan committed by the shared turn pipeline.
       } else if (isBoss && !sv.get('EnemyActionCommitted').getAsBoolean()) {
         const ex = Math.round(foe.getVariables().get('GX').getAsNumber());
         const ey = Math.round(foe.getVariables().get('GY').getAsNumber());
@@ -4393,7 +4395,7 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
         const cdW = Math.round(foe.getVariables().get('AttackCooldown').getAsNumber());
         const pendingW = sv.get('WdChargePending').getAsBoolean();
         const readCells = () => { const arr = []; const v = sv.get('WdChargeCells'); for (let i = 0; i < v.getChildrenCount(); i++) { const c = v.getChildAt(i); arr.push({ X: Math.round(c.getChild('X').getAsNumber()), Y: Math.round(c.getChild('Y').getAsNumber()) }); } return arr; };
-        const normalW = () => { const dest = stepDest(K.move === 'awayOrToward' ? (chebW <= 1 ? 'away' : 'toward') : K.move, K.msteps || 1); const f2 = faceTo(dest[0], dest[1]); const cells = shapeCellsW(K.shape, dest[0], dest[1], f2[0], f2[1]); if (K.prop && (eid === 'enemy_netsnatcher' || eid === 'enemy_kelpstrangler')) { const propsNow = sv.get('WdProps').toJSObject() || []; const mine = propsNow.filter(p => p.Kind === K.prop).length; const maxP = eid === 'enemy_kelpstrangler' ? 2 : 1; if (mine < maxP) { for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = ex + d[0], y = ey + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const tv = tileVars(x, y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: x, Y: y, Turns: K.propTurns, Kind: K.prop }); sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, [{ X: x, Y: y }], '', nm + ' places a ' + K.prop + '!'); return; } } } } if (K.control && chebW <= 2 && alignedW) { const f3 = faceTo(ex, ey); const tx3 = hx - f3[0], ty3 = hy - f3[1]; if (inB(tx3, ty3) && !blockedW(tx3, ty3)) { hero.getVariables().get('GX').setNumber(tx3); hero.getVariables().get('GY').setNumber(ty3); commitW('Stay', ex, ey, [{ X: hx, Y: hy }], '', nm + ' pulls you!'); return; } } if (K.debuff && cells.length && heroIn(cells)) { applyDebuffW(K.debuff); commitW('Stay', dest[0], dest[1], cells, '', nm + ' marks you with a debuff!'); return; } if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(1); if (cells.length && heroIn(cells)) commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' intends to strike (' + cells[0].X + ',' + cells[0].Y + ')'); else commitW(dest[0] === ex && dest[1] === ey ? 'Stay' : 'Move', dest[0], dest[1], [], '', nm + ' intends move (' + dest[0] + ',' + dest[1] + ')'); };
+        const normalW = () => { const dest = stepDest(K.move === 'awayOrToward' ? (chebW <= 1 ? 'away' : 'toward') : K.move, K.msteps || 1); const f2 = faceTo(dest[0], dest[1]); const cells = shapeCellsW(K.shape, dest[0], dest[1], f2[0], f2[1]); if (K.prop && (eid === 'enemy_netsnatcher' || eid === 'enemy_kelpstrangler')) { const propsNow = sv.get('WdProps').toJSObject() || []; const mine = propsNow.filter(p => p.Kind === K.prop).length; const maxP = eid === 'enemy_kelpstrangler' ? 2 : 1; if (mine < maxP) { for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = ex + d[0], y = ey + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const tv = tileVars(x, y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: x, Y: y, Turns: K.propTurns, Kind: K.prop }); sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, [{ X: x, Y: y }], '', nm + ' places a ' + K.prop + '!'); return; } } } } if (K.control && chebW <= 2 && alignedW) { const f3 = faceTo(ex, ey); const tx3 = hx - f3[0], ty3 = hy - f3[1]; if (VaultarisControl.destination(hx,hy,-f3[0],-f3[1],1,bc,br,blockedW)) { hero.getVariables().get('GX').setNumber(tx3); hero.getVariables().get('GY').setNumber(ty3); commitW('Stay', ex, ey, [{ X: hx, Y: hy }], '', nm + ' pulls you!'); return; } } if (K.debuff && cells.length && heroIn(cells)) { applyDebuffW(K.debuff); commitW('Stay', dest[0], dest[1], cells, '', nm + ' marks you with a debuff!'); return; } if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(1); if (cells.length && heroIn(cells)) commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' intends to strike (' + cells[0].X + ',' + cells[0].Y + ')'); else commitW(dest[0] === ex && dest[1] === ey ? 'Stay' : 'Move', dest[0], dest[1], [], '', nm + ' intends move (' + dest[0] + ',' + dest[1] + ')'); };
         if (pendingW) {
           const locked = readCells(); const ldx = Math.round(sv.get('WdChargeDestX').getAsNumber()), ldy = Math.round(sv.get('WdChargeDestY').getAsNumber());
           let cancelW = false;
@@ -4406,8 +4408,8 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
             if (K.prop && !K.debuff) { const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === hx && c.Y === hy) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
             else if (K.debuff && !K.prop) { if (heroIn(locked)) applyDebuffW(K.debuff); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' drains its marked target!'); }
             else if (K.prop && K.debuff) { const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (c.X === hx && c.Y === hy) { applyDebuffW(K.debuff); continue; } if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
-            else if (K.control && !K.attackAfter) { const f4 = faceTo(ex, ey); const tx4 = hx - f4[0], ty4 = hy - f4[1]; if (heroIn(locked) && inB(tx4, ty4) && !blockedW(tx4, ty4)) { hero.getVariables().get('GX').setNumber(tx4); hero.getVariables().get('GY').setNumber(ty4); } commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' pulls!'); }
-            else { const f5 = faceTo(dest[0], dest[1]); const cells = (K.cshape === 'hist1' || K.cshape === 'hist2' || K.cshape === 'crossHero' || K.cshape === 'plusHero' || K.cshape === 'altTide') ? locked : shapeCellsW(K.cshape, dest[0], dest[1], f5[0], f5[1]); if (K.control && heroIn(locked)) { const f6 = faceTo(ex, ey); const tx6 = hx - f6[0], ty6 = hy - f6[1]; if (inB(tx6, ty6) && !blockedW(tx6, ty6)) { hero.getVariables().get('GX').setNumber(tx6); hero.getVariables().get('GY').setNumber(ty6); } } commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' ' + K.charge + '!'); }
+            else if (K.control && !K.attackAfter) { const f4 = faceTo(ex, ey); const tx4 = hx - f4[0], ty4 = hy - f4[1]; if (heroIn(locked) && VaultarisControl.destination(hx,hy,-f4[0],-f4[1],1,bc,br,blockedW)) { hero.getVariables().get('GX').setNumber(tx4); hero.getVariables().get('GY').setNumber(ty4); } commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' pulls!'); }
+            else { const f5 = faceTo(dest[0], dest[1]); const cells = (K.cshape === 'hist1' || K.cshape === 'hist2' || K.cshape === 'crossHero' || K.cshape === 'plusHero' || K.cshape === 'altTide') ? locked : shapeCellsW(K.cshape, dest[0], dest[1], f5[0], f5[1]); if (K.control && heroIn(locked)) { const f6 = faceTo(ex, ey); const tx6 = hx - f6[0], ty6 = hy - f6[1]; if (VaultarisControl.destination(hx,hy,-f6[0],-f6[1],1,bc,br,blockedW)) { hero.getVariables().get('GX').setNumber(tx6); hero.getVariables().get('GY').setNumber(ty6); } } commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' ' + K.charge + '!'); }
             if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(0);
           }
         } else if (cdW > 0) { foe.getVariables().get('AttackCooldown').setNumber(cdW - 1); normalW(); }
@@ -5497,14 +5499,15 @@ gdjs.BattleCode.userFunc0x56c1af0(runtimeScene);
   if (ex !== cx || ey !== cy) return;
   const dx = Math.sign(ex - hx);
   const dy = Math.sign(ey - hy);
-  const nx = ex + dx, ny = ey + dy;
   const cols = Math.round(sv.get('BoardCols').getAsNumber());
   const rows = Math.round(sv.get('BoardRows').getAsNumber());
-  if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) return;
-  for (const t of runtimeScene.getObjects('Tile')) {
-    const tv = t.getVariables();
-    if (Math.round(tv.get('GX').getAsNumber()) === nx && Math.round(tv.get('GY').getAsNumber()) === ny && tv.get('Blocked').getAsBoolean()) return;
-  }
+  const blocked=(x,y)=>runtimeScene.getObjects('Tile').some(t=>{
+    const v=t.getVariables();return Math.round(v.get('GX').getAsNumber())===x &&
+      Math.round(v.get('GY').getAsNumber())===y && v.get('Blocked').getAsBoolean();
+  });
+  const dest=VaultarisControl.destination(ex,ey,dx,dy,1,cols,rows,blocked);
+  if(!dest)return;
+  const nx=dest.x,ny=dest.y;
   ev.get('GX').setNumber(nx);
   ev.get('GY').setNumber(ny);
   sv.get('PresEX0').setNumber(nx);
@@ -5524,6 +5527,7 @@ gdjs.BattleCode.userFunc0x3381820(runtimeScene);
 
 };gdjs.BattleCode.userFunc0x5c03c48 = function GDJSInlineCode(runtimeScene) {
 "use strict";
+  VaultarisBosses.preResolve(runtimeScene);
   const sv = runtimeScene.getVariables();
   const gv = runtimeScene.getGame().getVariables();
   const cols = Math.round(sv.get('BoardCols').getAsNumber());
@@ -5595,7 +5599,7 @@ gdjs.BattleCode.userFunc0x3381820(runtimeScene);
   const pHitsEnemy = eCells.length === 0 ? pCells.some(c => enemyAt(c.X, c.Y)) : pCells.some(c => enemyAt(c.X, c.Y));
   const heroDefended = heroes.some(h => h.getVariables().get('Defended').getAsBoolean());
   const pHitsHero = !heroDefended && pCells.some(c => heroAt(c.X, c.Y));
-  const eHitsHero = !heroDefended && eCells.some(c => heroAt(c.X, c.Y));
+  const eHitsHero = (!heroDefended || sv.get('Boss6Pierce').getAsBoolean()) && eCells.some(c => heroAt(c.X, c.Y));
   const eHitsEnemy = eCells.some(c => enemyAt(c.X, c.Y));
   // Clash: both committed attacks share at least one valid cell.
   let clashX = -99, clashY = -99, clash = 'none';
@@ -5673,6 +5677,7 @@ gdjs.BattleCode.userFunc0x3381820(runtimeScene);
       }
     } catch (eSR) {}
     pLethal = !(shellMaxR > 0 && shellLeft > 0);
+    if (enemies[0] && VaultarisBosses.get(enemies[0].getVariables().get('CombatId').getAsString())) pLethal = shellLeft <= 0 && sv.get('Boss6HP').getAsNumber() <= 1;
   }
   let prio = 'none';
   if (pCount > 0 && eCount > 0 && pLethal) {
@@ -5825,7 +5830,8 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
   const gv = runtimeScene.getGame().getVariables();
   const debug = sv.get('ResolvedHitsDebug').getAsString();
   // 8I-1E FIX 6: authoritative victory via the resolver counter (debug string kept for diagnostics only).
-  const enemyHit = sv.get('ResolvedPlayerHitCount').getAsNumber() > 0;
+  VaultarisBosses.recordResolution(runtimeScene);
+  let enemyHit = sv.get('ResolvedPlayerHitCount').getAsNumber() > 0;
   const heroHit = sv.get('ResolvedEnemyHitCount').getAsNumber() > 0;
   // PART 9-2: lethal terrain — flags set centrally after final positions (see Lethal terrain resolution group).
   // terrHero forces player defeat with priority (even if Defended, even if the enemy also dies).
@@ -5835,6 +5841,17 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
   // 8I-2C: Brambleback shell — the first valid unblocked player hit breaks the shell instead of defeating.
   // enemyHit already excludes misses, dodges, clash-blocked and OOB cells; heroHit keeps defeat precedence.
   // Cadence state is independent and untouched here. Non-terminal flow continues via event-23 to TurnCleanup.
+  if (enemyHit && !heroHit && !terrEnemy) {
+    const target = runtimeScene.getObjects('EnemyToken')[0];
+    if (target && VaultarisBosses.get(target.getVariables().get('CombatId').getAsString())) {
+      const hp = sv.get('Boss6HP');
+      if (target.getVariables().get('ShellHitsLeft').getAsNumber() > 0) {
+        target.getVariables().get('ShellHitsLeft').setNumber(0);
+        sv.get('Boss6Breaks').setNumber(sv.get('Boss6Breaks').getAsNumber()+1);
+        enemyHit=false;
+      } else if (hp.getAsNumber()>1) { hp.setNumber(hp.getAsNumber()-1); enemyHit=false; }
+    }
+  }
   if (enemyHit && !heroHit) {
     try {
       const foes = runtimeScene.getObjects('EnemyToken');
@@ -15624,6 +15641,7 @@ gdjs.copyArray(runtimeScene.getObjects("HzMarksOverlay"), gdjs.BattleCode.GDHzMa
     } catch (ePP) {}
     return true;
   };
+  VaultarisBosses.discoverBattle(runtimeScene,discover);
   // Generic Clash / Defended Block removed per spec: not enemy-specific, no Insight.
   if (sv.get('SporeActive').getAsBoolean()) discover('spore_spawn');
   if (sv.get('SporeAttacking').getAsBoolean()) discover('spore_attack');
@@ -23677,7 +23695,7 @@ gdjs.BattleCode.userFunc0x58914c0 = function GDJSInlineCode(runtimeScene) {
 gdjs.BattleCode.userFunc0x5b34ba0 = function GDJSInlineCode(runtimeScene, objects) {
 "use strict";
   const sv = runtimeScene.getVariables();
-  const PREFIX = { 'enemy_barnaclepup': 'BarnaclePup', 'enemy_driftcrab': 'DriftCrab', 'enemy_netsnatcher': 'NetSnatcher', 'enemy_buoymimic': 'BuoyMimic', 'enemy_saltfinskipper': 'SaltfinSkipper', 'enemy_lanternleech': 'LanternLeech', 'enemy_mooringwraith': 'MooringWraith', 'enemy_kelpstrangler': 'KelpStrangler', 'enemy_foamprowler': 'FoamProwler', 'enemy_powdergull': 'PowderGull', 'enemy_ropedancer': 'RopeDancer', 'enemy_splinterback': 'Splinterback', 'enemy_cargomaw': 'CargoMaw', 'enemy_drownedherald': 'DrownedHerald', 'enemy_pearlsentinel': 'PearlSentinel', 'enemy_wakestalker': 'WakeStalker', 'enemy_tempestray': 'TempestRay', 'enemy_grudgesailor': 'GrudgeSailor', 'enemy_blacktideoracle': 'BlacktideOracle', 'enemy_abysscourier': 'AbyssCourier', 'enemy_fleetdevourer': 'FleetDevourer', 'enemy_rusthookhermit': 'RusthookHermit', 'enemy_tideledger': 'TideLedger', 'enemy_shellbastion': 'ShellBastion', 'enemy_bellkeepereel': 'BellkeeperEel', 'enemy_brinealchemist': 'BrineAlchemist', 'enemy_reefexecutioner': 'ReefExecutioner', 'enemy_anchorgolem': 'AnchorGolem', 'enemy_dreadhelmsman': 'DreadHelmsman', 'enemy_admiraldrowned': 'AdmiralDrowned', 'boss_bellbackwarden': 'BellbackWarden', 'boss_departuretidemill': 'DepartureTidemill' };
+  const PREFIX = { 'enemy_barnaclepup': 'BarnaclePup', 'enemy_driftcrab': 'DriftCrab', 'enemy_netsnatcher': 'NetSnatcher', 'enemy_buoymimic': 'BuoyMimic', 'enemy_saltfinskipper': 'SaltfinSkipper', 'enemy_lanternleech': 'LanternLeech', 'enemy_mooringwraith': 'MooringWraith', 'enemy_kelpstrangler': 'KelpStrangler', 'enemy_foamprowler': 'FoamProwler', 'enemy_powdergull': 'PowderGull', 'enemy_ropedancer': 'RopeDancer', 'enemy_splinterback': 'Splinterback', 'enemy_cargomaw': 'CargoMaw', 'enemy_drownedherald': 'DrownedHerald', 'enemy_pearlsentinel': 'PearlSentinel', 'enemy_wakestalker': 'WakeStalker', 'enemy_tempestray': 'TempestRay', 'enemy_grudgesailor': 'GrudgeSailor', 'enemy_blacktideoracle': 'BlacktideOracle', 'enemy_abysscourier': 'AbyssCourier', 'enemy_fleetdevourer': 'FleetDevourer', 'enemy_rusthookhermit': 'RusthookHermit', 'enemy_tideledger': 'TideLedger', 'enemy_shellbastion': 'ShellBastion', 'enemy_bellkeepereel': 'BellkeeperEel', 'enemy_brinealchemist': 'BrineAlchemist', 'enemy_reefexecutioner': 'ReefExecutioner', 'enemy_anchorgolem': 'AnchorGolem', 'enemy_dreadhelmsman': 'DreadHelmsman', 'enemy_admiraldrowned': 'AdmiralDrowned', 'boss_bellbackwarden': 'BellbackWarden', 'boss_departuretidemill': 'DepartureTidemill', 'boss_keelbreaker': 'Keelbreaker', 'boss_ledgermatron': 'LedgerMatron', 'boss_reefwarden': 'ReefWarden', 'boss_belltitan': 'BellTitan', 'boss_brinemaster': 'BrineMaster', 'boss_pearlsovereign': 'PearlSovereign', 'boss_stormkeel': 'StormKeel', 'boss_blacktidecaptain': 'BlacktideCaptain' };
   for (const o of objects) {
     const eid = o.getVariables().get('CombatId').getAsString() || sv.get('CombatId').getAsString();
     const p = PREFIX[eid];

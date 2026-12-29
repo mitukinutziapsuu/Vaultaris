@@ -35,16 +35,20 @@ globalThis.VaultarisLoading = (() => {
     style.textContent=`
     #va-loading{position:fixed;inset:0;z-index:2147483000;opacity:0;pointer-events:auto;background:#101b24 center/cover no-repeat;display:flex;align-items:flex-end;justify-content:center;color:#fff3d3;font-family:Georgia,serif;transition:opacity 300ms ease;overflow:hidden}
     #va-loading .shade{position:absolute;inset:0;background:linear-gradient(transparent 38%,rgba(8,19,27,.42) 65%,rgba(8,19,27,.94))}
-    #va-loading .content{position:relative;width:min(720px,82vw);margin-bottom:7vh;text-align:center;text-shadow:0 2px 4px #13202b}
-    #va-loading .title{font-size:clamp(21px,3vw,42px);color:#ffe4a3;letter-spacing:.08em}
-    #va-loading .tip{font-size:clamp(14px,1.6vw,23px);line-height:1.4;min-height:3em;margin:12px 0}
-    #va-loading .track{height:12px;border:2px solid #cfad69;border-radius:5px;background:#182e38;overflow:hidden}
+    #va-loading .content{position:relative;width:min(420px,72vw);margin-bottom:5vh;text-align:center;text-shadow:0 2px 4px #13202b}
+    #va-loading .title{font-size:clamp(18px,2vw,26px);color:#ffe4a3;letter-spacing:.04em;margin-bottom:10px}
+    #va-loading .tip{font-size:clamp(14px,1.6vw,23px);line-height:1.4;margin:8px 0 14px}
+    #va-loading .track{height:8px;border:2px solid #cfad69;border-radius:5px;background:#182e38;overflow:hidden}
     #va-loading .fill{height:100%;width:0;background:linear-gradient(90deg,#318d9f,#a8f1e7);transition:width 150ms linear}
     #va-loading .percent{font:14px system-ui;margin-top:8px;color:#f5dfad}`;
     document.head.appendChild(style);
     for(const p of paths){const img=new Image();img.src=p;}
     gdjs.RuntimeScene.prototype.requestChange=function(type,target){
       const scene=this, game=scene.getGame(), C=gdjs.SceneChangeRequest;
+      const from=scene.getName();
+      const show=(from==='MainMenu' && target==='CharacterSelect') ||
+        (['LevelsList','LevelsPage2'].includes(from) && target==='Adventure');
+      if(!show)return original.call(scene,type,target);
       if(![C.REPLACE_SCENE,C.CLEAR_SCENES,C.PUSH_SCENE,C.POP_SCENE].includes(type))
         return original.call(scene,type,target);
       if(active){if(active.scene!==scene && active.sent)active.next={scene,type,target};return;}
@@ -52,7 +56,7 @@ globalThis.VaultarisLoading = (() => {
       const n=level(game,target), el=document.createElement('div');
       el.id='va-loading';el.style.backgroundImage='url("'+paths[group(n)]+'")';
       el.innerHTML='<div class="shade"></div><div class="content"><div class="title">Loading</div><div class="tip"></div><div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div><div class="percent">0%</div></div>';
-      el.querySelector('.tip').textContent='Tip · '+tips[Math.floor(Math.random()*tips.length)];
+      el.querySelector('.tip').textContent=tips[Math.floor(Math.random()*tips.length)];
       document.body.appendChild(el);active={el,scene,type,target,due:performance.now()+320,sent:false};
       const fill=el.querySelector('.fill'), pct=el.querySelector('.percent'), bar=el.querySelector('.track');
       let progress=0;
