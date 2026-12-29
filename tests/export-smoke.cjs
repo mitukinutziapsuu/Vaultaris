@@ -90,6 +90,97 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     }
     await clickAction(0);
     console.log('Real action-button pointer checks passed');
+    // Flailing Punch must charge, lock every other action, and accept a new
+    // tile for its release. Use actual pointer events for the UI and board.
+    const clickAt=async expression=>{
+      const pt=await evaluate(expression);
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',...pt});
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...pt});
+      await sleep(100);
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...pt});
+      await sleep(250);
+    };
+    const screenPoint=(space,x,y)=>`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      const p=s.getLayer('${space}').convertInverseCoords(${x},${y});
+      const b=document.querySelector('canvas').getBoundingClientRect();
+      return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+        y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`;
+    const confirmPoint=`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      const o=s.getObjects('BtnConfirmMove')[0], l=s.getLayer('UI');
+      const p=l.convertInverseCoords(o.getX()+o.getWidth()/2,o.getY()+o.getHeight()/2);
+      const b=document.querySelector('canvas').getBoundingClientRect();
+      return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+        y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`;
+    await evaluate(`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene(), v=s.getVariables(), g=__vaultarisGame.getVariables();
+      g.get('EquippedSkill2Id').setString('skill_sucker_punch');
+      const h=s.getObjects('HeroToken')[0] || s.createObject('HeroToken');
+      const e=s.getObjects('EnemyToken')[0] || s.createObject('EnemyToken');
+      h.getVariables().get('GX').setNumber(0); h.getVariables().get('GY').setNumber(0);
+      h.getVariables().get('Energy').setNumber(10);
+      h.getVariables().get('SkillUses').getChild('skill_sucker_punch').setNumber(1);
+      e.getVariables().get('GX').setNumber(1); e.getVariables().get('GY').setNumber(0);
+      v.get('AttackSelected').setString(''); v.get('ChargeChain').setString('');
+      v.get('BattleState').setString('PlayerPlanning'); v.get('ActionCommitted').setBoolean(false);
+      s.__vc.resetPlan(); return true;})()`);
+    await sleep(300);
+    const startPunch=await clickAction(2);
+    if(startPunch.selected!=='skill_sucker_punch') throw Error('Cannot select Flailing Punch '+JSON.stringify(startPunch));
+    await clickAt(confirmPoint);
+    let charge=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      return JSON.parse(s.getVariables().get('ChargeChain').getAsString()||'null');})()`);
+    if(charge?.rid!=='skill_sucker_punch') {
+      const debug=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
+        return {state:v.get('BattleState').getAsString(),selected:v.get('AttackSelected').getAsString(),
+          complete:v.get('PlanComplete').getAsBoolean(),plan:s.__vc.plan && {
+            id:s.__vc.plan.skillId,required:s.__vc.plan.required,picks:s.__vc.plan.picks,turnIdx:s.__vc.plan.turnIdx},
+          info:s.getObjects('BattleInfoText')[0]?.getBehavior('Text').getText(),
+          installed:s.__vc.__forcedLockInstalled,flags:['ActionCommitted','InputConsumed','PressLatched',
+            'Hz_InputLocked','TouchConfirmSuppressed'].map(k=>[k,v.get(k).getAsBoolean()])};})()`);
+      throw Error('CP1 did not create forced charge '+JSON.stringify({charge,debug}));
+    }
+    await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
+      v.get('BattleState').setString('PlayerPlanning');v.get('ActionCommitted').setBoolean(false);
+      v.get('Hz_InputLocked').setBoolean(false);return true;})()`);
+    await sleep(300);
+    const blocked=await clickAction(0);
+    if(blocked.selected!=='skill_sucker_punch') throw Error('Forced charge unlocked other action '+JSON.stringify(blocked));
+    const same=await clickAction(2);
+    if(same.selected!=='skill_sucker_punch') throw Error('Forced charge was deselected');
+    const tilePoint=await evaluate(`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables();
+      const ts=v.get('TileSize').getAsNumber(),l=s.getLayer('');
+      const p=l.convertInverseCoords(v.get('OriginX').getAsNumber()+1.5*ts,v.get('OriginY').getAsNumber()+.5*ts);
+      const b=document.querySelector('canvas').getBoundingClientRect();
+      return {x:b.left+p[0]*b.width/__vaultarisGame.getGameResolutionWidth(),
+        y:b.top+p[1]*b.height/__vaultarisGame.getGameResolutionHeight()};})()`);
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',...tilePoint});
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...tilePoint});
+    await sleep(100);
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...tilePoint});
+    await sleep(250);
+    const picked=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      return {picks:s.__vc.plan?.picks,required:s.__vc.plan?.required.length};})()`);
+    if(!picked?.picks?.length || picked.picks.length!==picked.required) {
+      const debug=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=s.getVariables(),
+        i=__vaultarisGame.getInputManager(),x=i.getMouseX(),y=i.getMouseY(),p=s.getLayer('').convertCoords(x,y);
+        return {state:v.get('BattleState').getAsString(),selected:v.get('AttackSelected').getAsString(),
+          chain:v.get('ChargeChain').getAsString(),mouse:[x,y],world:p,origin:['OriginX','OriginY','TileSize'].map(k=>v.get(k).getAsNumber()),
+          overUI:VaultarisExportUi.isOverCombatUI(s,x,y),lock:VaultarisForcedCharge.lockId(s),
+          info:s.getObjects('BattleInfoText')[0]?.getBehavior('Text').getText(),
+          flags:['ActionCommitted','CombatSettingsOpen','BossPopOpen','TutModalOpen','Hz_InputLocked'].map(k=>[k,v.get(k).getAsBoolean()])};})()`);
+      throw Error('CP2 target not locked '+JSON.stringify({picked,debug,tilePoint}));
+    }
+    await clickAt(confirmPoint);
+    const released=await evaluate(`(()=>{const v=__vaultarisGame.getSceneStack().getCurrentScene().getVariables();
+      return {state:v.get('BattleState').getAsString(),attack:v.get('CommittedAttackId').getAsString(),
+        chain:v.get('ChargeChain').getAsString()};})()`);
+    if(!['PlayerCommitted','RevealIntents','Movement','Attack','MovementPhase','AttackPhase'].includes(released.state) ||
+       released.attack!=='skill_sucker_punch' || released.chain)
+      throw Error('CP2 did not release '+JSON.stringify(released));
+    console.log('Forced Flailing Punch pointer sequence passed');
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);

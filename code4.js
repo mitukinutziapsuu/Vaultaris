@@ -8459,6 +8459,7 @@ gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDBtnAlmanacCombatObjects2Objects
 gdjs.BattleCode.mapOfGDgdjs_9546BattleCode_9546GDCbtAlmanacBgObjects2Objects = Hashtable.newFrom({"CbtAlmanacBg": gdjs.BattleCode.GDCbtAlmanacBgObjects2});
 gdjs.BattleCode.userFunc0x2781d68 = function GDJSInlineCode(runtimeScene) {
 "use strict";
+  if (globalThis.VaultarisForcedCharge?.lockId(runtimeScene)) return;
   // Button presses are never board targets, even when the old generated
   // collision masks disagree with the resized panel sprites.
   const input = runtimeScene.getGame().getInputManager();
@@ -23049,6 +23050,14 @@ gdjs.BattleCode.userFunc0x3904b28 = function GDJSInlineCode(runtimeScene) {
       btn.hide(false);
       btn.setX(cst.getX()); btn.setY(cst.getY() + (cst.getHeight() || 30) + 6);
       try { btn.setWidth(Math.max(280, cst.getWidth() || 0)); } catch (e) {}
+      // The cancel text object predates the game's font rollout.
+      try {
+        if (!btn.__vaFontApplied) {
+          btn.setFontName('4ed887fa224fadf24f2c8d74bd2c51a675c8400c8f026df79858008de8b134b5_TinyRPG-FineFantasyStrategies.ttf');
+          btn.__vaFontApplied = true;
+        }
+        btn.setColor(ctype === 'Forced' ? '255;196;92' : '180;220;255');
+      } catch (e) {}
       try { btn.getBehavior('Text').setText(ctype === 'Forced' ? 'Forced charge - cannot cancel' : 'Cancel Charge'); } catch (e) {}
       const im = runtimeScene.getGame().getInputManager();
       let px = null, py = null, pressed = false;
@@ -28599,4 +28608,19 @@ return;
 
 gdjs['BattleCode'] = gdjs.BattleCode;
 
-;(()=>{const original=gdjs.BattleCode.func;gdjs.BattleCode.func=function(scene){original.call(this,scene);globalThis.VaultarisExportUi.battle(scene);};})();
+;(()=>{const original=gdjs.BattleCode.func, legacyCharge=gdjs.BattleCode.eventsList50;
+  gdjs.BattleCode.eventsList50=function(scene){
+    // Planner-owned charges must not enter the old locked-target validator.
+    if (scene.__vc?.plan) {
+      const sv=scene.getVariables();
+      sv.get('InputConsumed').setBoolean(true); sv.get('PressLatched').setBoolean(false);
+      scene.__vc.commit(); return;
+    }
+    legacyCharge.call(this,scene);
+  };
+  gdjs.BattleCode.func=function(scene){
+  globalThis.VaultarisForcedCharge.enforce(scene);
+  original.call(this,scene);
+  globalThis.VaultarisForcedCharge.enforce(scene);
+  globalThis.VaultarisExportUi.battle(scene);
+};})();

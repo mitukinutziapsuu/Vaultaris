@@ -41,12 +41,15 @@ globalThis.VaultarisExportUi = (() => {
     if (phase === 'down') {
       const scene = inputGame.getSceneStack().getCurrentScene();
       const button = actionNames.find(name => overAction(scene,name,x,y));
-      activePointer = {id:event.pointerId, canvas, button, scene};
+      activePointer = {id:event.pointerId, canvas, button, scene, x, y};
       input.onMouseButtonPressed(0);
     } else if (phase === 'up' && activePointer?.id === event.pointerId) {
-      const {button, scene} = activePointer;
+      const {button, scene, x:downX, y:downY} = activePointer;
       if (button && scene === inputGame.getSceneStack().getCurrentScene() &&
           overAction(scene,button,x,y)) scene.__vaActionClick = button;
+      if (!button && scene === inputGame.getSceneStack().getCurrentScene() &&
+          Math.hypot(x-downX,y-downY)<14 && globalThis.VaultarisForcedCharge?.lockId(scene))
+        globalThis.VaultarisForcedCharge.pick(scene,x,y);
       input.onMouseButtonReleased(0);
       activePointer = null;
     }
@@ -95,6 +98,9 @@ globalThis.VaultarisExportUi = (() => {
     const record = scene.__vaLastAction = {name, before:v.get('AttackSelected').getAsString()};
     if (v.get('BattleState').getAsString() !== 'PlayerPlanning' ||
         ['ActionCommitted','CombatSettingsOpen','BossPopOpen','TutModalOpen'].some(k=>v.get(k).getAsBoolean())) return;
+    if (globalThis.VaultarisForcedCharge?.lockId(scene)) {
+      return flashFeedback(scene,'Forced charge — finish the selected skill');
+    }
     const code = gdjs.BattleCode;
     if (name === 'BtnMeleeBg') {
       if (v.get('BasicCooldown').getAsBoolean() && v.get('ExtraAttacks').getAsNumber()<1)
@@ -423,24 +429,29 @@ globalThis.VaultarisExportUi = (() => {
       try { label.setCharacterSize(22); } catch (e) {}
       label.setZOrder(30);
       const sv = scene.getVariables();
+      const gv = scene.getGame().getVariables();
       const basicCd = sv.get('BasicCooldown').getAsBoolean() && sv.get('ExtraAttacks').getAsNumber() < 1;
-      const unavailable = [basicCd, !sv.get('Skill1Valid').getAsBoolean(),
-        !sv.get('Skill2Valid').getAsBoolean(), !sv.get('BuffAvailable').getAsBoolean()][i];
+      const forced = globalThis.VaultarisForcedCharge?.lockId(scene);
+      const forcedButton = forced && (i === 1 && gv.get('EquippedSkill1Id').getAsString() === forced ||
+        i === 2 && gv.get('EquippedSkill2Id').getAsString() === forced);
+      const unavailable = !!(forced && !forcedButton) || [basicCd, !sv.get('Skill1Valid').getAsBoolean(),
+        !sv.get('Skill2Valid').getAsBoolean(), !sv.get('BuffAvailable').getAsBoolean()][i] && !forcedButton;
       const over = point[0] >= x && point[0] <= x+bw && point[1] >= y && point[1] <= y+bh;
       const chosen = sv.get('AttackSelected').getAsString();
-      const gv = scene.getGame().getVariables();
       const selected = (i === 0 && chosen === 'weapon') ||
         (i === 1 && chosen !== '' && chosen === gv.get('EquippedSkill1Id').getAsString()) ||
         (i === 2 && chosen !== '' && chosen === gv.get('EquippedSkill2Id').getAsString()) ||
         (i === 3 && sv.get('BuffSelected').getAsBoolean());
-      const state = unavailable ? 'Disabled' : over && p.down ? 'Pressed' :
-        selected ? 'Selected' : over ? 'Hover' : 'Normal';
+      // The imported Selected frame contains GDevelop's placeholder logo.
+      // Keep the clean button art and draw the cyan selection state separately.
+      const state = unavailable ? 'Disabled' : selected ? 'Normal' :
+        over && p.down ? 'Pressed' : over ? 'Hover' : 'Normal';
       buttonTexture(visual, root + 'Button_Long_' + state + '.png', scene);
       visual.setColor(selected ? '100;255;255' : '255;255;255');
       visual.setOpacity(unavailable ? 128 : 255);
       if (selected && glow && !bg.isHidden()) {
         glow.hide(false); glow.setCoordinatesRelative(false);
-        glow.setFillColor('30;220;255'); glow.setFillOpacity(34);
+        glow.setFillColor('30;220;255'); glow.setFillOpacity(55);
         glow.setOutlineColor('65;235;255'); glow.setOutlineOpacity(230);
         glow.setOutlineSize(3); glow.drawRectangle(x+3,y+3,x+bw-3,y+bh-3);
       }

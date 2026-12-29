@@ -13,6 +13,10 @@ html = html.replace("if (new URLSearchParams(location.search).has('test')) windo
     clearInterval(launch);
     const g = game.getVariables();
     g.get('TutorialEnabled').setBoolean(false);
+    if (new URLSearchParams(location.search).get('mode') === 'forced') {
+      g.get('EquippedSkill2Id').setString('skill_sucker_punch');
+      g.get('SelectedHeroId').setString('hero_bully');
+    }
     if (new URLSearchParams(location.search).get('mode') === 'deck') {
       g.get('AdvMapId').setString('level_11_tutorial');
       g.get('CurrentLevelId').setString('level_11');
