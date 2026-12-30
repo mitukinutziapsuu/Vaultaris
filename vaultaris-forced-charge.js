@@ -135,8 +135,8 @@ globalThis.VaultarisForcedCharge = (() => {
     const out = [], seen = new Set();
     const add = (x,y) => { const k=x+','+y; if (!seen.has(k)) { seen.add(k); out.push({x,y}); } };
     if (id === 'skill_sucker_punch') {
-      const dx=target.x-origin.x, dy=target.y-origin.y;
-      if (Math.max(Math.abs(dx),Math.abs(dy)) !== 1) return out;
+      const dx=Math.sign(target.x-origin.x), dy=Math.sign(target.y-origin.y);
+      if (!dx && !dy) return out;
       add(target.x,target.y);
       if (!dx || !dy) { add(target.x-dy,target.y+dx); add(target.x+dy,target.y-dx); }
       else { add(target.x-Math.sign(dx),target.y); add(target.x,target.y-Math.sign(dy)); }

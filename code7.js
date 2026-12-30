@@ -1843,6 +1843,7 @@ gdjs.LevelsListCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) {
       InsightAllocP: Math.floor(gv.get('InsightAllocP').getAsNumber()) || 0,
       DiscoveredBehaviors: gv.get('DiscoveredBehaviors').toJSObject(),
       AlmanacUnlocked: gv.get('AlmanacUnlocked').toJSObject(),
+    EnemyVictoryCounts: gv.get('EnemyVictoryCounts').toJSObject(),
     DefeatedEnemies: gv.get('DefeatedEnemies').toJSObject()
   };
   gdjs.evtTools.storage.loadJSONFileFromStorage('DarkTacticalSave');
@@ -1913,6 +1914,7 @@ gdjs.LevelsListCode.userFunc0x328e308 = function GDJSInlineCode(runtimeScene) {
       InsightAllocP: Math.floor(gv.get('InsightAllocP').getAsNumber()) || 0,
       DiscoveredBehaviors: gv.get('DiscoveredBehaviors').toJSObject(),
       AlmanacUnlocked: gv.get('AlmanacUnlocked').toJSObject(),
+    EnemyVictoryCounts: gv.get('EnemyVictoryCounts').toJSObject(),
     DefeatedEnemies: gv.get('DefeatedEnemies').toJSObject()
   };
   gdjs.evtTools.storage.loadJSONFileFromStorage('DarkTacticalSave');

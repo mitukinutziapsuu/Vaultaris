@@ -297,7 +297,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
         assert(sv.get('AgilityPriority').getAsString()===priority,'AGI '+p+'/'+e);
         assert(sv.get('ResolvedPlayerHitCount').getAsNumber()===ph && sv.get('ResolvedEnemyHitCount').getAsNumber()===eh,'Hits '+priority);
       }
-      num(sv,'PlayerParCharge',2);num(sv,'EnemyParCharge',2);resolve();
+      num(sv,'PlayerParCharge',2);num(sv,'EnemyParCharge',VaultarisHeroRules.parry(gv));resolve();
       assert(sv.get('ParryDeflectedEnemy').getAsBoolean() && sv.get('ParryDeflectedPlayer').getAsBoolean(),'Both PAR deflect');
       assert(sv.get('PlayerParCharge').getAsNumber()===0 && sv.get('EnemyParCharge').getAsNumber()===0,'PAR consumed');
       const cleanup=gdjs.BattleCode.userFunc0x3844408;

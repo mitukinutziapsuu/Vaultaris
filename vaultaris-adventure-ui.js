@@ -39,11 +39,6 @@ globalThis.VaultarisAdventureUi = (() => {
     };
     const current = valid(gv.get('CheckpointRespawn').getAsString());
     if (current) return current;
-    const activated = gv.get('CheckpointActivated');
-    for (let i = activated.getChildrenCount()-1; i >= 0; i--) {
-      const cell = valid(activated.getChildAt(i).getAsString());
-      if (cell) return cell;
-    }
     const maps = gv.get('AdventureTestMaps');
     for (let i = 0; i < maps.getChildrenCount(); i++) {
       const m = maps.getChildAt(i);

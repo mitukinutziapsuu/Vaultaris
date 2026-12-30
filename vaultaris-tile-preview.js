@@ -24,10 +24,11 @@ globalThis.VaultarisTilePreview = (() => {
     };
     const main=getObject('__vaHoverPreview'), guide=getObject('__vaTargetGuide');
     if(!main || !guide) return hide();
-    const draw=(o,x,y,fill,edge)=>{
+    const draw=(o,x,y,fill,edge,kind='Attack')=>{
       if(!inside(x,y)) return;
-      o.setFillColor('125;205;255'); o.setFillOpacity(fill);
-      o.setOutlineColor('115;235;255'); o.setOutlineOpacity(edge); o.setOutlineSize(3);
+      const color=kind==='Prop'?'243;198;107':kind==='Movement'?'103;223;186':'125;205;255';
+      o.setFillColor(color); o.setFillOpacity(fill);
+      o.setOutlineColor(color); o.setOutlineOpacity(edge); o.setOutlineSize(3);
       const a=ox+x*ts,b=oy+y*ts;
       o.drawRectangle(a+3,b+3,a+ts-3,b+ts-3);
     };
@@ -39,13 +40,18 @@ globalThis.VaultarisTilePreview = (() => {
     const painted=new Set();
     const paint=(aspect,x,y)=>{
       const tag=aspect?.tag || 'Attack';
-      const cells=tag==='Attack' ? VaultarisForcedCharge.attackCells(scene,
+      let cells=tag==='Attack' ? VaultarisForcedCharge.attackCells(scene,
         id==='weapon' ? (sv.get('ResolvedWeaponId').getAsString() || 'unarmed') : (aspect?.compId || id),
         {x,y},origin,dir,id==='weapon') : [{x,y}];
+      if(tag==='Movement'){
+        cells=[];let a=c.hx,b=c.hy;
+        while(a!==x){a+=Math.sign(x-a);cells.push({x:a,y:b});}
+        while(b!==y){b+=Math.sign(y-b);cells.push({x:a,y:b});}
+      }
       for(const p of cells) {
         const key=p.x+','+p.y;
         if(!inside(p.x,p.y) || painted.has(key)) continue;
-        painted.add(key); draw(main,p.x,p.y,tag==='Prop' ? 77 : 128,255);
+        painted.add(key); draw(main,p.x,p.y,tag==='Prop' ? 77 : 128,255,tag);
       }
     };
     for(let i=0;i<picks.length;i++) paint(required[i] || {tag:picks[i].tag},picks[i].x,picks[i].y);
@@ -59,8 +65,7 @@ globalThis.VaultarisTilePreview = (() => {
         legal=[];
         const range=sv.get('WeaponAttackRange').getAsNumber() || 1;
         for(let x=0;x<cols;x++) for(let y=0;y<rows;y++) {
-          const d=Math.max(Math.abs(x-c.hx),Math.abs(y-c.hy));
-          if(d>=1 && d<=range && !vc.losBlocked(c.hx,c.hy,x,y,c)) legal.push({x,y});
+          if(VaultarisHeroRules.legalBasic(c,x,y,range,sv.get('WeaponRequiresLOS').getAsBoolean())) legal.push({x,y});
         }
       } else legal=vc.legalCells(id,aspect,c,plan);
       const wp=scene.getLayer('').convertCoords(pointer.x,pointer.y);

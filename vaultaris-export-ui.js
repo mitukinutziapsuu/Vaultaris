@@ -229,10 +229,7 @@ globalThis.VaultarisExportUi = (() => {
   }
   const textIn = (text, x, y, w, h) => {
     if (!text) return;
-    text.setX(x); text.setY(y + (h - text.getHeight()) / 2);
-    text.setWidth(w);
-    const behavior = text.getBehavior('Text');
-    if (behavior && behavior.setAlignment) behavior.setAlignment('center');
+    globalThis.VaultarisButtonAudit.fit(text,{getX:()=>x,getY:()=>y,getWidth:()=>w,getHeight:()=>h});
   };
   function utilityButtons(scene, mode) {
     const layer = scene.getLayer('UI');
@@ -364,7 +361,8 @@ globalThis.VaultarisExportUi = (() => {
       f.text.setColor(color);
       const width=Math.min(520,layer.getCameraWidth()-24);
       const x=layer.getCameraX()-width/2, y=layer.getCameraY()-layer.getCameraHeight()/2+190;
-      textIn(f.text,x,y,width,40);
+        f.text.setX(x); f.text.setY(y + (40 - f.text.getHeight()) / 2);
+        f.text.setWidth(width); f.text.setTextAlignment('center');
     } else f.text.hide(true);
   }
   function fitLargeBoard(scene, ui, input) {
@@ -409,7 +407,7 @@ globalThis.VaultarisExportUi = (() => {
       ['BtnCancelCharge',188,32]]) {
       const o=scene.getObjects(name)[0];
       if (o) {
-        textIn(o,x,top+y,w,h);
+        o.setX(x); o.setY(top+y+(h-o.getHeight())/2); o.setWidth(w);
         try { o.setTextAlignment('center'); } catch (e) {}
         o.setZOrder(32);
       }
@@ -470,7 +468,6 @@ globalThis.VaultarisExportUi = (() => {
       visual.setPosition(x,y); visual.setSize(bw,bh);
       visual.hide(bg.isHidden());
       textIn(label,x,y,bw,bh);
-      try { label.setCharacterSize(22); } catch (e) {}
       label.setZOrder(30);
       const sv = scene.getVariables();
       const gv = scene.getGame().getVariables();

@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Vaultaris button audit</title>
+<style>body{margin:0;background:#14282e;color:#f4dfac;font:16px Georgia}header{padding:8px;display:flex;gap:6px;flex-wrap:wrap}button{background:#24454d;color:inherit;border:1px solid #bda268;padding:8px 14px;cursor:pointer}iframe{border:0;width:100vw;height:calc(100vh - 54px)}</style>
+<header></header><iframe src="../index.html?test=1"></iframe>
+<script>
+const frame=document.querySelector('iframe'),bar=document.querySelector('header');
+for(const name of ['MainMenu','HeroSelect','CharacterMenu','SkillManager','InsightStatus','Settings','Almanac','LevelsList','Adventure','Battle']){
+  const b=document.createElement('button');b.textContent=name;bar.appendChild(b);
+  b.onclick=()=>{
+    const game=frame.contentWindow.__vaultarisGame;if(!game)return;
+    const v=game.getVariables();v.get('TutorialEnabled').setBoolean(false);
+    if(name==='SkillManager'){
+      const levels=v.get('LevelProgression');
+      for(let i=0;i<levels.getChildrenCount();i++){
+        const level=levels.getChildAt(i);
+        if(level.hasChild('LevelId')&&level.getChild('LevelId').getAsString()==='level_12')
+          level.getChild('BossDefeated').setBoolean(true);
+      }
+    }
+    if(name==='Battle'){v.get('SnapEnemyId').setString('enemy_brambleback');v.get('EncounterActive').setBoolean(true);}
+    else {v.get('EncounterActive').setBoolean(false);v.get('AdvMapId').setString('map_8e_01');}
+    game.getSceneStack().replace(name,true);
+  };
+}
+</script>

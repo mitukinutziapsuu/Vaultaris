@@ -302,6 +302,7 @@ gdjs.AlmanacCode.userFunc0x30954d8 = function GDJSInlineCode(runtimeScene) {
   };
   const unlocked = gv.get('AlmanacUnlocked').toJSObject();
   const disc = gv.get('DiscoveredBehaviors').toJSObject();
+  VaultarisProgression.insight(gv);
   const header = 'Insight Lv ' + Math.floor(gv.get('InsightLevel').getAsNumber() || 0) + ' | EXP ' + Math.floor(gv.get('InsightEXP').getAsNumber() || 0) + '/15 | Insight Points ' + Math.floor(gv.get('InsightPoints').getAsNumber() || 0) + ' | Skill Points ' + Math.floor(gv.get('InsightSkillPoints').getAsNumber() || 0);
   try { runtimeScene.getObjects('HeaderText')[0].getBehavior('Text').setText(header); } catch (eH) {}
   sv.get('ScrollList').setNumber(0);
@@ -1059,10 +1060,19 @@ gdjs.AlmanacCode.userFunc0x31a0d70(runtimeScene);
   const entries = []; const entryByKey = {};
   for (const rid of rawUnlocked) { const k = canonOf(rid); if (!entryByKey[k]) { entryByKey[k] = { key: k, rep: rid, members: [] }; entries.push(entryByKey[k]); } entryByKey[k].members.push(rid); }
   const unlocked = entries.map((e) => e.rep);
-  const BOSS_KEYS = { 'boss_map_8e_01': true, 'boss_map_8e_08': true, 'boss_map_8e_10': true };
-  const MAJOR_KEYS = { 'major_warden': true };
+if(!runtimeScene.__almTierById){
+  const tiers={},defs=gv.get('EnemyDefinitions');
+  for(let i=0;i<defs.getChildrenCount();i++){
+    const d=defs.getChildAt(i);
+    if(d.hasChild('Id')&&d.hasChild('CamProfile'))
+      tiers[d.getChild('Id').getAsString()]=d.getChild('CamProfile').getAsString();
+  }
+  runtimeScene.__almTierById=tiers;
+}
+const tierOf=id=>runtimeScene.__almTierById[id]||
+  (VaultarisBosses.get(id)||/^boss_/.test(id)?'Boss':/^major_/.test(id)?'Major':'');
   const BENIGN_KEYS = {};
-  const rowLabel = (e) => pretty(e.rep) + (BOSS_KEYS[e.key] ? '  Boss \u{1F480}' : (MAJOR_KEYS[e.key] ? '  Major' : (BENIGN_KEYS[e.key] ? '  Benign' : '')));
+const rowLabel = (e) => pretty(e.rep) + (tierOf(e.rep)==='Boss' ? '  Boss \u{1F480}' : (tierOf(e.rep)==='Major' ? '  Major' : (BENIGN_KEYS[e.key] ? '  Benign' : '')));
   const VCN = gv.get('EnemyVictoryCounts').toJSObject() || {};
   const canonV = (id) => /^boss_map_8e_0[1-7]$/.test(id) ? 'warden' : (id === 'major_warden' ? 'major_warden' : ((id === 'boss_map_8e_08' || id === 'boss_map_8e_09') ? 'trapper' : (id === 'boss_map_8e_10' ? 'sovereign' : id)));
   const victoryOf = (e) => { let n = 0; for (const m of e.members) { const k = canonV(m); const v = Math.round(VCN[k] || 0); if (v > n) n = v; } return n; };

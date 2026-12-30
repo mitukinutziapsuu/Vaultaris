@@ -466,7 +466,7 @@ isConditionTrue_0 = false;
 }
 }
 if (isConditionTrue_0) {
-{gdjs.evtTools.runtimeScene.replaceScene(runtimeScene, "SkillManager", false);
+{if(VaultarisLearning.skillsUnlocked(runtimeScene.getGame().getVariables()))gdjs.evtTools.runtimeScene.replaceScene(runtimeScene, "SkillManager", false);
 }
 }
 

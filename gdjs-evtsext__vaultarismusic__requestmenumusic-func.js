@@ -16,7 +16,7 @@ gdjs.evtsExt__VaultarisMusic__RequestMenuMusic.eventsList0 = function(runtimeSce
 
 let isConditionTrue_0 = false;
 isConditionTrue_0 = false;
-{isConditionTrue_0 = (eventsFunctionContext.globalVariablesForExtension.getFromIndex(1).getAsString() != "MENU");
+{isConditionTrue_0 = (eventsFunctionContext.globalVariablesForExtension.getFromIndex(1).getAsString() != "MENU") || !gdjs.evtTools.sound.isMusicOnChannelPlaying(runtimeScene, 10);
 }
 if (isConditionTrue_0) {
 {gdjs.evtTools.sound.stopMusicOnChannel(runtimeScene, 11);
@@ -36,6 +36,7 @@ if (isConditionTrue_0) {
 
 gdjs.evtsExt__VaultarisMusic__RequestMenuMusic.func = function(runtimeScene, parentEventsFunctionContext) {
   if (globalThis.VaultarisAudio && !VaultarisAudio.enabled()) return;
+  if (globalThis.VaultarisAudio) VaultarisAudio.noteMenu(runtimeScene);
 let scopeInstanceContainer = null;
 var eventsFunctionContext = {
   _objectsMap: {
@@ -94,6 +95,7 @@ parentEventsFunctionContext.getInstancesCountOnScene(objectName) :
 
 
 gdjs.evtsExt__VaultarisMusic__RequestMenuMusic.eventsList0(runtimeScene, eventsFunctionContext);
+if (globalThis.VaultarisAudio) VaultarisAudio.menuStarted(runtimeScene);
 
 
 return;

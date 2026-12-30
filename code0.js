@@ -334,6 +334,7 @@ if (isConditionTrue_0) {
             vc.clearChildren();
             for (const k of Object.keys(vcIn)) { const n = Math.round(vcIn[k]); if (isFinite(n) && n > 0) vc.getChild(k).setNumber(n); }
           } catch (eVC1) {}
+          VaultarisEncounters.repairVictoryCounts(gv);
           gv.get('AutoBattleOn').setBoolean(data.AutoBattleOn === true);
           if (gv.get('AfkActive').getAsBoolean()) {
             const flS = Math.round(gv.get('AfkFloor').getAsNumber()) || 0;
@@ -443,6 +444,7 @@ gdjs.BootCode.userFunc0x30954d8(runtimeScene);
           if (typeof inv.VaultarisSkillSeedVersion === 'number') gv.get('VaultarisSkillSeedVersion').setNumber(inv.VaultarisSkillSeedVersion);
           if (typeof inv.VaultarisFlailingTestGrant === 'number') gv.get('VaultarisFlailingTestGrant').setNumber(inv.VaultarisFlailingTestGrant);
           if (inv.HeroStoredCopies && typeof inv.HeroStoredCopies === 'object') gv.get('HeroStoredCopies').fromJSObject(inv.HeroStoredCopies);
+ if (inv.HeroEquippedBuffs && typeof inv.HeroEquippedBuffs === 'object') gv.get('HeroEquippedBuffs').fromJSObject(inv.HeroEquippedBuffs);
           if (inv.FusionRecipes && typeof inv.FusionRecipes === 'object') { const frObj = {}; if (Array.isArray(inv.FusionRecipes)) { for (const rec of inv.FusionRecipes) if (rec && rec.RecipeId) frObj[rec.RecipeId] = rec; } else Object.assign(frObj, inv.FusionRecipes); gv.get('FusionRecipes').fromJSObject(frObj); }
           try {
             if (inv.Specializations && typeof inv.Specializations === 'object') {

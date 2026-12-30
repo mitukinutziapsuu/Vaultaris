@@ -1295,14 +1295,14 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
     let W = Math.round(map.getChild('W').getAsNumber());
     let H = Math.round(map.getChild('H').getAsNumber());
     if (isWaterDeckMap) {
-      const wdF = Math.SQRT2;
+      const wdF = 1;
       W = Math.max(8, Math.round(W * wdF));
       H = Math.max(8, Math.round(H * wdF));
       gv.get('WaterDeckGenVersion').setNumber(2);
     }
     let TS = 96;
     if (map.hasChild('TileSize')) TS = Math.round(map.getChild('TileSize').getAsNumber()) || 96;
-    const riverMode = map.hasChild('RiverMode') ? map.getChild('RiverMode').getAsString() : 'manual';
+    const riverMode = isWaterDeckMap ? 'manual' : (map.hasChild('RiverMode') ? map.getChild('RiverMode').getAsString() : 'manual');
     sv.get('AdvMapW').setNumber(W);
     sv.get('AdvMapH').setNumber(H);
     sv.get('AdvTile').setNumber(TS);
@@ -1327,6 +1327,31 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
     const nearStart = (gx, gy) => Math.abs(gx - sx) <= 1 && Math.abs(gy - sy) <= 1;
     const bossX = map.hasChild('BossX') ? Math.round(map.getChild('BossX').getAsNumber()) : -99;
     const bossY = map.hasChild('BossY') ? Math.round(map.getChild('BossY').getAsNumber()) : -99;
+    // Replace the old woodland checkpoint placements on Levels 2–10.
+    if (/^map_8e_(0[2-9]|10)$/.test(mapId)) {
+      let seed = 2166136261;
+      for (const ch of mapId) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
+      const points = VaultarisDecks.woodlandCheckpoints(grid, sx, sy, bossX, bossY, seed);
+      map.getChild('Checkpoints').fromJSObject(points.map(([X,Y]) => ({X,Y})));
+      // A save may still refer to a flag removed by the new placement.
+      const active = gv.get('CheckpointRespawn').getAsString();
+      if (active.startsWith(mapId + '|') &&
+          !points.some(([x,y]) => active === mapId + '|' + x + '|' + y)) {
+        gv.get('CheckpointRespawn').setString('');
+        gv.get('CheckpointActivated').fromJSObject([]);
+      }
+    }
+    if (isWaterDeckMap || mapId === 'level_11_tutorial') {
+      const deckSeed = (map.hasChild('RiverSeed') ? map.getChild('RiverSeed').getAsNumber() : 1101);
+      if (isWaterDeckMap) {
+        const deckGrid = VaultarisDecks.build(W, H, deckSeed, sx, sy, bossX, bossY);
+        for (let y = 0; y < H; y++) grid[y] = deckGrid[y];
+      }
+      const exclude = [[sx, sy, 2], [bossX, bossY, 2]];
+      if (mapId === 'level_11_tutorial') exclude.push([2, 4, 2], [10, 6, 2]);
+      const points = VaultarisDecks.checkpoints(grid, sx, sy, bossX, bossY, deckSeed, exclude);
+      map.getChild('Checkpoints').fromJSObject(points.map(([X, Y]) => ({ X, Y })));
+    }
     const cpCells = [];
     if (map.hasChild('Checkpoints')) {
       const cps0 = map.getChild('Checkpoints');
@@ -1387,7 +1412,7 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
       }
     }
     const lakes = [];
-    if (map.hasChild('LakeMode') && map.getChild('LakeMode').getAsString() === 'generated') {
+    if (!isWaterDeckMap && map.hasChild('LakeMode') && map.getChild('LakeMode').getAsString() === 'generated') {
       const lcount = map.hasChild('LakeCount') ? Math.max(1, Math.round(map.getChild('LakeCount').getAsNumber())) : 1;
       const lseed = map.hasChild('LakeSeed') ? Math.round(map.getChild('LakeSeed').getAsNumber()) : 5;
       const lsize = map.hasChild('LakeSize') ? Math.max(6, Math.round(map.getChild('LakeSize').getAsNumber())) : 12;
@@ -2506,7 +2531,11 @@ gdjs.AdventureCode.userFunc0x5d21fa0(runtimeScene);
       const dx = pgx - gx, dy = pgy - gy;
       const t = def.detectType;
       if (t === 'radius4') {
-        if (eid === 'enemy_bear' || eid === 'major_warden') {
+        if (eid.startsWith('boss_')) {
+          const inside=dx*dx+dy*dy<=def.range*def.range;
+          v.get('Detected').setBoolean(inside);
+          v.get('State').setString(inside?'EncounterReady':'Neutral');
+        } else if (eid === 'enemy_bear' || eid === 'major_warden') {
           try { sv.get('S5Pass').setNumber(sv.get('S5Pass').getAsNumber() + 1); } catch (ePC) {}
           const cheb = Math.max(Math.abs(dx), Math.abs(dy));
           const inside = cheb <= 3;
@@ -2574,7 +2603,9 @@ gdjs.AdventureCode.userFunc0x5d21fa0(runtimeScene);
         const cheb = Math.max(Math.abs(dx), Math.abs(dy));
         let det = false;
         if (cheb === 1) {
-          if ((pdir === 'Up' && dy > 0) || (pdir === 'Down' && dy < 0) || (pdir === 'Left' && dx > 0) || (pdir === 'Right' && dx < 0)) det = true;
+          const facing=({Up:[0,-1],Down:[0,1],Left:[-1,0],Right:[1,0]})[v.get('Facing').getAsString()]||[0,1];
+          if (dx*facing[0]+dy*facing[1]>0 ||
+            (pdir === 'Up' && dy > 0) || (pdir === 'Down' && dy < 0) || (pdir === 'Left' && dx > 0) || (pdir === 'Right' && dx < 0)) det = true;
         }
         v.get('Detected').setBoolean(det);
         v.get('State').setString(det ? 'Awakened' : 'Dormant');
@@ -2944,8 +2975,9 @@ if (isConditionTrue_0) {
   if (Date.now() / 1000 < gv.get('S5CooldownUntil').getAsNumber()) return;
   const encStates = { 'Alerted': 1, 'Awakened': 1, 'AmbushReady': 1, 'EncounterReady': 1, 'Guarded': 1, 'Combat': 1 };
   const objById = { 'enemy_goblin': 'EnemyGoblin', 'enemy_sporeling': 'EnemySporeling', 'enemy_bird': 'EnemyBird', 'enemy_bear': 'EnemyBear', 'enemy_brambleback': 'EnemyBrambleback', 'major_warden': 'EnemyBear', 'enemy_mireledger': 'EnemyMireledger', 'enemy_hushmoth': 'EnemyHushmoth', 'enemy_gallowskite': 'EnemyGallowskite', 'enemy_grudgedoor': 'EnemyGrudgedoor', 'enemy_bristlebox': 'EnemyBristlebox', 'enemy_soggyoracle': 'EnemySoggyoracle', 'enemy_chandelier': 'EnemyChandelier', 'enemy_verdict': 'EnemyVerdict', 'enemy_usher': 'EnemyUsher', 'enemy_barnaclepup': 'EnemyBatch4', 'enemy_driftcrab': 'EnemyBatch4', 'enemy_netsnatcher': 'EnemyBatch4', 'enemy_buoymimic': 'EnemyBatch4', 'enemy_saltfinskipper': 'EnemyBatch4', 'enemy_lanternleech': 'EnemyBatch4', 'enemy_mooringwraith': 'EnemyBatch4', 'enemy_kelpstrangler': 'EnemyBatch4', 'enemy_foamprowler': 'EnemyBatch4', 'enemy_powdergull': 'EnemyBatch4', 'enemy_ropedancer': 'EnemyBatch4', 'enemy_splinterback': 'EnemyBatch4', 'enemy_cargomaw': 'EnemyBatch4', 'enemy_drownedherald': 'EnemyBatch4', 'enemy_pearlsentinel': 'EnemyBatch4', 'enemy_wakestalker': 'EnemyBatch4', 'enemy_tempestray': 'EnemyBatch4', 'enemy_grudgesailor': 'EnemyBatch4', 'enemy_blacktideoracle': 'EnemyBatch4', 'enemy_abysscourier': 'EnemyBatch4', 'enemy_fleetdevourer': 'EnemyBatch4', 'enemy_rusthookhermit': 'EnemyBatch4', 'enemy_tideledger': 'EnemyBatch4', 'enemy_shellbastion': 'EnemyBatch4', 'enemy_bellkeepereel': 'EnemyBatch4', 'enemy_brinealchemist': 'EnemyBatch4', 'enemy_reefexecutioner': 'EnemyBatch4', 'enemy_anchorgolem': 'EnemyBatch4', 'enemy_dreadhelmsman': 'EnemyBatch4', 'enemy_admiraldrowned': 'EnemyBatch4', 'boss_bellbackwarden': 'EnemyBatch4', 'boss_departuretidemill': 'EnemyBatch4', 'boss_keelbreaker': 'EnemyBatch4', 'boss_ledgermatron': 'EnemyBatch4', 'boss_reefwarden': 'EnemyBatch4', 'boss_belltitan': 'EnemyBatch4', 'boss_brinemaster': 'EnemyBatch4', 'boss_pearlsovereign': 'EnemyBatch4', 'boss_stormkeel': 'EnemyBatch4', 'boss_blacktidecaptain': 'EnemyBatch4' };
+  objById.enemy_husk='EnemyHusk';
   const cands = [];
-  for (const co of objects) {
+  for (const co of VaultarisEncounters.candidates(runtimeScene)) {
     if (!co) continue;
     const vv = co.getVariables();
     const eid2 = vv.get('EnemyId').getAsString();
@@ -2980,18 +3012,22 @@ if (isConditionTrue_0) {
   }
   if (cands.length === 0) return;
   const pgx = Math.round(sv.get('AdvGX').getAsNumber()), pgy = Math.round(sv.get('AdvGY').getAsNumber());
-  let group = cands.filter(co => { const vv = co.getVariables(); return Math.max(Math.abs(Math.round(vv.get('GX').getAsNumber()) - pgx), Math.abs(Math.round(vv.get('GY').getAsNumber()) - pgy)) <= 6; });
-  if (group.length === 0) group = [cands[0]];
-  const hashS5 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-  let hstr = sv.get('AdvLoadedMapId').getAsString();
-  for (const go2 of group) { const vv = go2.getVariables(); hstr += '|' + vv.get('EnemyId').getAsString() + ',' + Math.round(vv.get('GX').getAsNumber()) + ',' + Math.round(vv.get('GY').getAsNumber()); }
-  let selIdx = hashS5(hstr) % group.length;
-  let o = group[selIdx];
-  const ftk = sv.get('FightTargetKey').getAsString();
-  if (ftk) {
-    const hit = cands.filter(co => { const vv = co.getVariables(); return (sv.get('AdvLoadedMapId').getAsString() + '|' + Math.round(vv.get('GX').getAsNumber()) + '|' + Math.round(vv.get('GY').getAsNumber())) === ftk; });
-    if (hit.length > 0) { o = hit[0]; group = [o]; selIdx = 0; }
-  }
+  const counts=gv.get('EnemyVictoryCounts');
+  const canonical=id=>/^boss_map_8e_0[1-7]$/.test(id)?'warden':
+    /^boss_map_8e_0[89]$/.test(id)?'trapper':id==='boss_map_8e_10'?'sovereign':id;
+  const available=cands.filter(c=>{
+    const raw=c.getVariables().get('EnemyId').getAsString();
+    const boss=VaultarisEncounters.isBoss(runtimeScene.getGame(),raw);
+    const cv=c.getVariables(),key=sv.get('AdvLoadedMapId').getAsString()+'|'+
+      Math.round(cv.get('GX').getAsNumber())+'|'+Math.round(cv.get('GY').getAsNumber());
+    const id=canonical(raw);
+    const wins=counts.hasChild(id)?counts.getChild(id).getAsNumber():0;
+    return VaultarisEncounters.allowEncounterPrompt(gv.get('AutoBattleOn').getAsBoolean(),boss,key,
+      sv.get('FightTargetKey').getAsString(),wins);
+  });
+  const o=VaultarisEncounters.choose(available,c=>
+    VaultarisEncounters.rank(runtimeScene.getGame(),c.getVariables().get('EnemyId').getAsString()));
+  const group=o?[o]:[],selIdx=0;
   if (!o) return;
   const v = o.getVariables();
   const eid = v.get('EnemyId').getAsString();
@@ -3003,7 +3039,8 @@ if (isConditionTrue_0) {
     const canonU = (id) => /^boss_map_8e_0[1-7]$/.test(id) ? 'warden' : (id === 'major_warden' ? 'major_warden' : ((id === 'boss_map_8e_08' || id === 'boss_map_8e_09') ? 'trapper' : (id === 'boss_map_8e_10' ? 'sovereign' : id)));
     const ckU = canonU(eid);
     const nU = vcU.hasChild(ckU) ? Math.round(vcU.getChild(ckU).getAsNumber()) : 0;
-    if (nU >= 3 && sv.get('FightTargetKey').getAsString() === '') return;
+    if (!VaultarisEncounters.isBoss(runtimeScene.getGame(),eid) &&
+        gv.get('AutoBattleOn').getAsBoolean() && nU >= 3 && sv.get('FightTargetKey').getAsString() === '') return;
   } catch (eU) {}
   let defeated = false;
   try {
@@ -3078,7 +3115,7 @@ if (isConditionTrue_0) {
   } else {
     v.get('EncounterFired').setBoolean(true);
   }
-  gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 30);
+  gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 1);
   sv.get('AdvCombatActive').setBoolean(true);
   if (!isMulti) sv.get('AdvEncounterPending').setBoolean(true);
   // PRE-8I FIX 1 — capture the visible Adventure viewport (base layer only, UI hidden) for the combat background.
@@ -3162,7 +3199,7 @@ objects.push.apply(objects,gdjs.AdventureCode.GDEnemySoggyoracleObjects1);
 objects.push.apply(objects,gdjs.AdventureCode.GDEnemyChandelierObjects1);
 objects.push.apply(objects,gdjs.AdventureCode.GDEnemyVerdictObjects1);
 objects.push.apply(objects,gdjs.AdventureCode.GDEnemyUsherObjects1);
-gdjs.AdventureCode.userFunc0x35edbd0(runtimeScene, objects);
+// Encounter arbitration runs after detection in the scene wrapper.
 
 }
 
@@ -3212,8 +3249,22 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
   const tgBgOn = first('AutoBattleBgOn');
   const tgFr = first('AutoBattleFrame');
   const tgTx = first('AutoBattleText');
+  let autoHint=runtimeScene.__autoBattleHint;
+  if(!autoHint&&tgTx){
+    autoHint=runtimeScene.createObject('AutoBattleText');
+    if(autoHint){autoHint.setLayer(tgTx.getLayer());autoHint.setZOrder(30);runtimeScene.__autoBattleHint=autoHint;}
+  }
   const tgVis = !modal;
   show(tgBg, tgVis && !autoOn); show(tgBgOn, tgVis && autoOn); show(tgFr, tgVis); show(tgTx, tgVis);
+  show(autoHint,tgVis&&autoOn);
+  if(autoHint&&tgVis&&autoOn){
+    setText(autoHint,'Step on the tile of enemy to auto-kill.');
+    autoHint.setCharacterSize(18);autoHint.setColor('235;220;174');
+    autoHint.setOutlineColor('20;28;36');autoHint.setOutlineThickness(3);autoHint.setOutlineEnabled(true);
+    autoHint.setVerticalTextAlignment('top');autoHint.setTextAlignment('left');
+    autoHint.setWrapping(true);autoHint.setWrappingWidth(290);
+    autoHint.setPosition(tgX,tgY+tgH+6);
+  }
   if (tgVis) {
     place(tgBg, tgX, tgY, tgW, tgH);
     place(tgBgOn, tgX, tgY, tgW, tgH);
@@ -3263,10 +3314,13 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
     const vv = co.getVariables();
     const eid = vv.get('EnemyId').getAsString();
     if (!eid) continue;
-    if (!encStates[vv.get('State').getAsString()]) continue;
+    // Bosses always enter the real encounter flow, even with Auto-Battle on.
+    if (VaultarisEncounters.isBoss(runtimeScene.getGame(),eid)) continue;
+    const gx = Math.round(vv.get('GX').getAsNumber()), gy = Math.round(vv.get('GY').getAsNumber());
+    const stepped=VaultarisEncounters.onEnemyTile(autoOn,pgx,pgy,gx,gy);
+    if (!stepped&&!encStates[vv.get('State').getAsString()]) continue;
     inRangeNow = true;
     if (blocked) continue;
-    const gx = Math.round(vv.get('GX').getAsNumber()), gy = Math.round(vv.get('GY').getAsNumber());
     const ekey = mapId + '|' + gx + '|' + gy;
     if (vv.get('EncounterFired').getAsBoolean() && ekey !== st.fightKey) continue;
     const ck = canon(eid);
@@ -3279,7 +3333,8 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
     } catch (e) {}
     if (defeated) continue;
     const d = Math.abs(gx - pgx) + Math.abs(gy - pgy);
-    if (!target || d < target.d) target = { co: co, vv: vv, eid: eid, gx: gx, gy: gy, d: d, ck: ck, key: ekey };
+    if (!target || (stepped&&!target.stepped) || (stepped===target.stepped&&d<target.d))
+      target = { co: co, vv: vv, eid: eid, gx: gx, gy: gy, d: d, ck: ck, key: ekey, stepped };
   }
   const fpBg = first('FightPromptBg');
   const fpTx = first('FightPromptText');
@@ -3297,7 +3352,7 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
   if (!target) {
     sv.get('FightTargetKey').setString('');
     show(fpBg, false); show(fpTx, false);
-  } else if (autoOn) {
+  } else if (target.stepped) {
     show(fpBg, false); show(fpTx, false);
     sv.get('FightTargetKey').setString('');
     try {
@@ -3339,33 +3394,14 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
         const rX = Math.floor(Math.random() * (2 * vX + 1)) - vX;
         xpGain = Math.max(1, Math.floor(baseX) + rX);
       }
-      let curXP = (parseFloat(gv.get('HeroXP').getAsNumber()) || 0) + xpGain;
-      let lvlP = Math.max(1, Math.round(gv.get('HeroLevel').getAsNumber()) || 1);
-      let ptsP = Math.round(gv.get('StatusPoints').getAsNumber()) || 0;
-      let guardP = 0;
-      while (guardP < 200) {
-        const need = Math.max(1, Math.floor(3 * Math.pow(1.5, lvlP - 1)));
-        if (curXP < need) break;
-        curXP -= need;
-        lvlP += 1;
-        ptsP += 1;
-        guardP++;
-      }
-      gv.get('HeroXP').setNumber(curXP);
-      gv.get('HeroLevel').setNumber(lvlP);
-      gv.get('StatusPoints').setNumber(ptsP);
-      gv.get('XPNext').setNumber(Math.max(1, Math.floor(3 * Math.pow(1.5, lvlP - 1))));
+      VaultarisProgression.normalize(gv,xpGain);
     } catch (eXP) {}
     try {
-      const sw = runtimeScene.createObject('AutoSwordSwipe');
-      if (sw) {
-        sw.setLayer('');
-        sw.hide(false);
-        sw.setPosition(target.gx * tile + tile / 2 - 48, target.gy * tile + tile / 2 - 48);
-        sw.setZOrder(90);
-        st.swipes.push({ o: sw, t: nowT });
-      }
+      const bounds=VaultarisWorldArt.impactBounds(runtimeScene,target.co);
+      VaultarisAnimatedArt.queueImpact(runtimeScene,bounds.x,bounds.y,
+        tile,target.gx-pgx,target.gy-pgy,bounds.width);
     } catch (e) {}
+    try { VaultarisAnimatedArt.queueAdventureAttack(runtimeScene,target.gx-pgx,target.gy-pgy); } catch (e) {}
     try { target.co.deleteFromScene(); } catch (e) {}
     defeatedThisFrame = true;
   } else {
@@ -3376,14 +3412,17 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
     const wx = target.gx * tile + tile / 2, wy = target.gy * tile;
     const sx = (wx - camX) * zoom + W / 2;
     const sy = (wy - camY) * zoom + H / 2;
-    const pw = 220, ph = 76;
+    const pw = 240, ph = 84;
     let pxp = Math.round(sx - pw / 2);
     let pyp = Math.round(sy - ph - 12);
     if (pyp < M) pyp = Math.round(sy + tile * zoom + 12);
     pxp = Math.max(M, Math.min(W - M - pw, pxp));
     pyp = Math.max(M, Math.min(H - M - ph, pyp));
     place(fpBg, pxp, pyp, pw, ph);
-    if (fpTx) { try { fpTx.setCharacterSize(30); fpTx.setColor('216;178;74'); fpTx.setTextAlignment('center'); } catch (e) {} setText(fpTx, 'Fight?'); place(fpTx, pxp, pyp + 18, pw, ph - 24); }
+    if (fpTx) {
+      fpTx.setColor('216;178;74');setText(fpTx,'Fight?');
+      VaultarisButtonAudit.fitRect(fpTx,pxp,pyp,pw,ph);
+    }
     show(fpBg, true); show(fpTx, true);
     if (justPressed && inRect(pxp, pyp, pw, ph)) {
       try { target.vv.get('EncounterFired').setBoolean(false); } catch (e) {}
@@ -3442,15 +3481,15 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
+  if (!VaultarisMapReturn.ready(runtimeScene)) return;
   const result = gv.get('EncounterResult').getAsString();
   if (result === '' && sv.get('AdvCombatActive').getAsBoolean()) return;
   const heroes = runtimeScene.getObjects('Adventurer');
   if (result === 'victory' && heroes.length > 0) {
-    const px = gv.get('SnapPX').getAsNumber();
-    const py = gv.get('SnapPY').getAsNumber();
+    const [gx, gy, px, py] = VaultarisMapReturn.position(runtimeScene);
     heroes[0].setPosition(px, py);
-    sv.get('AdvGX').setNumber(gv.get('SnapGX').getAsNumber());
-    sv.get('AdvGY').setNumber(gv.get('SnapGY').getAsNumber());
+    sv.get('AdvGX').setNumber(gx);
+    sv.get('AdvGY').setNumber(gy);
     sv.get('AdvToX').setNumber(px);
     sv.get('AdvToY').setNumber(py);
     sv.get('AdvDir').setString(gv.get('SnapDir').getAsString());
@@ -4118,72 +4157,8 @@ gdjs.AdventureCode.eventsList11(runtimeScene);} //End of subevents
 
 
 };gdjs.AdventureCode.userFunc0x3c0acc8 = function GDJSInlineCode(runtimeScene) {
-"use strict";
-  // Capture encounter data once: SnapEnemyId + group -> RevealEnemy1-3 animations, priority Combat>EncounterReady>others
-  const snapId = ((runtimeScene.getGame().getVariables().get("SnapEnemyId")?.getAsString?.() || runtimeScene.getVariables().get("SnapEnemyId")?.getAsString?.() || "")).toLowerCase();
-  const groupInfo = runtimeScene.getGame().getVariables().get("SnapGroupInfo")?.getAsString?.() || runtimeScene.getVariables().get("SnapGroupInfo")?.getAsString?.() || "";
-  function typeFor(id) {
-    id = (id || "").toLowerCase();
-    if (id === "major_warden" || id.includes("major")) return "MajorWarden";
-    if (/^boss_map_8e_0[1-7]$/.test(id) || id.includes("warden")) return "Warden";
-    if (id.includes("goblin")) return "Goblin";
-    if (id.includes("sporeling")) return "Sporeling";
-    if (id.includes("bird")) return "Bird";
-    if (id.includes("bear")) return "Bear";
-    if (id.includes("bramble")) return "Brambleback";
-    if (id.includes("trapper") || id === "boss_map_8e_08" || id === "boss_map_8e_09") return "Trapper";
-    if (id.includes("sovereign") || id === "boss_map_8e_10") return "Sovereign";
-    if (id.includes("mire")) return "Mireledger";
-    if (id.includes("hush")) return "Hushmoth";
-    if (id.includes("gallows") || id.includes("kite")) return "Gallowskite";
-    if (id.includes("grudge") || id.includes("door")) return "Grudgedoor";
-    if (id.includes("bristle") || id.includes("postbox")) return "Bristlebox";
-    if (id.includes("soggy") || id.includes("oracle")) return "Soggyoracle";
-    if (id.includes("chandelier") || id.includes("eel")) return "Chandelier";
-    if (id.includes("verdict")) return "Verdict";
-    if (id.includes("usher")) return "Usher";
-    return "";
-  }
-  const r1pre = runtimeScene.getObjects("RevealEnemy1");
-  function pickAnim(cands) {
-    if (!r1pre.length) return "";
-    const ro = r1pre[0];
-    for (const c of cands) { try { ro.setAnimationName(c); if (ro.getAnimationName() === c) return c; } catch (e) {} }
-    return "";
-  }
-  function animFor(id) {
-    const t = typeFor(id);
-    if (!t) return "Goblin";
-    if (t === "Sporeling") return pickAnim(["Sporeling_Idle", "Sporeling_Attack", "Sporeling"]) || "Sporeling";
-    const legacy = t === "Grudgedoor" ? "GrudgeDoor" : t;
-    return pickAnim([t + "_Combat_Ready", t + "_Attack", t + "_Idle", legacy]) || legacy;
-  }
-  const main = animFor(snapId);
-  // For now single participant centered; groups show same type triple without overlap
-  runtimeScene.getVariables().get("RevealCount").setNumber(1);
-  const r1 = runtimeScene.getObjects("RevealEnemy1");
-  if (r1.length > 0) {
-    r1[0].getBehavior("Animation").setAnimationName(main);
-    try {
-      const panel = runtimeScene.getObjects("RevealPanel");
-      let px = 264, py = 544, pw = 192, ph = 192;
-      if (panel.length > 0) { px = panel[0].getX(); py = panel[0].getY(); pw = panel[0].getWidth(); ph = panel[0].getHeight(); }
-      const pad = 16;
-      const target = Math.min(pw, ph) - pad * 2;
-      const iw = r1[0].getWidth() || 256; const ih = r1[0].getHeight() || 256;
-      const sc = target / Math.max(iw, ih);
-      r1[0].setScale(Math.abs(r1[0].getScaleX()) > 0 ? Math.sign(r1[0].getScaleX()) * sc : sc, sc);
-      const cx = px + pw / 2; const cy = py + ph / 2;
-      r1[0].setPosition(cx - (r1[0].getWidth() / 2), cy - (r1[0].getHeight() / 2));
-    } catch (eFit) { r1[0].setPosition(328, 600); }
-    r1[0].hide(false);
-    r1[0].setOpacity(0);
-    r1[0].getBehavior("Tween").addObjectOpacityTween2("revealIn", 255, "linear", 0.15);
-  }
-  const r2 = runtimeScene.getObjects("RevealEnemy2");
-  if (r2.length > 0) r2[0].hide(true);
-  const r3 = runtimeScene.getObjects("RevealEnemy3");
-  if (r3.length > 0) r3[0].hide(true);
+  // The encounter overlay renders the matching art after the Adventure tick.
+  runtimeScene.getVariables().get('RevealCount').setNumber(1);
 };
 gdjs.AdventureCode.eventsList13 = function(runtimeScene) {
 
@@ -4396,29 +4371,28 @@ gdjs.AdventureCode.eventsList15(runtimeScene);} //End of subevents
   const pgx = Math.round(sv.get('AdvGX').getAsNumber());
   const pgy = Math.round(sv.get('AdvGY').getAsNumber());
   const ca = gv.get('CheckpointActivated');
-  const has = (k) => {
-    for (let i = 0; i < ca.getChildrenCount(); i++) if (ca.getChildAt(i).getAsString() === k) return true;
-    return false;
-  };
+  const cell = mapId + '|' + pgx + '|' + pgy;
+  const entered = runtimeScene.__lastCheckpointCell !== undefined && runtimeScene.__lastCheckpointCell !== cell;
+  runtimeScene.__lastCheckpointCell = cell;
   for (const cp of cps) {
     const cx = Math.round(cp.getX() / TS);
     const cy = Math.round(cp.getY() / TS);
     const ck = mapId + '|' + cx + '|' + cy;
-    let was = has(ck);
-    // PART 8J - activation requires ENTERING the checkpoint cell (transition), not spawning on it.
-    const prevG = Math.round(sv.get('AdvPrevGX').getAsNumber());
-    const prevH = Math.round(sv.get('AdvPrevGY').getAsNumber());
-    const entered = prevG >= 0 && (prevG !== pgx || prevH !== pgy);
+    let was = gv.get('CheckpointRespawn').getAsString() === ck;
     if (cx === pgx && cy === pgy && entered && !sv.get('AdvCombatActive').getAsBoolean()) {
       gv.get('CheckpointRespawn').setString(ck);
       if (!was) {
-        ca.pushValue(ck);
+        ca.fromJSObject([ck]);
         was = true;
         try { runtimeScene.getObjects('AdvInfoText')[0].getBehavior('Text').setText('Checkpoint reached!'); } catch (eT) {}
       }
     }
-    // Visual state: activated checkpoints fully opaque, dormant ones dimmed.
-    try { cp.setOpacity(was ? 255 : 150); } catch (eO) {}
+  }
+  // Update every flag after activation so the old flag dims in the same frame.
+  const activeKey = gv.get('CheckpointRespawn').getAsString();
+  for (const cp of cps) {
+    const key = mapId + '|' + Math.round(cp.getX() / TS) + '|' + Math.round(cp.getY() / TS);
+    try { cp.setOpacity(key === activeKey ? 255 : 150); } catch (eO) {}
   }
   sv.get('AdvPrevGX').setNumber(pgx);
   sv.get('AdvPrevGY').setNumber(pgy);
@@ -5054,8 +5028,10 @@ gdjs.copyArray(runtimeScene.getObjects("BtnAlmanacAdventure"), gdjs.AdventureCod
   try { const t = sv.get('AdvTile').getAsNumber(); if (t > 0) TS = t; } catch (eT) {}
   const foeNames = ['EnemyGoblin','EnemySporeling','EnemyBird','EnemyBear','EnemyBrambleback','EnemyTrapper','EnemySovereign','EnemyMireledger','EnemyHushmoth','EnemyGallowskite','EnemyGrudgedoor','EnemyBristlebox','EnemySoggyoracle','EnemyChandelier','EnemyVerdict','EnemyUsher'];
   const chars = [];
-  const collect = (name) => { let arr = []; try { arr = runtimeScene.getObjects(name); } catch (eN) { return; } for (const o of arr) { try { const cx = o.getX(), cy = o.getY(), w = o.getWidth(), h = o.getHeight(); const foot = cy + h * 0.42; chars.push({ l: cx - w * 0.28, r: cx + w * 0.28, t: cy - h * 0.42, b: cy + h * 0.42, foot }); o.setZOrder(Math.round(foot / 10)); } catch (eC) {} } };
+  const collect = (name) => { let arr = []; try { arr = runtimeScene.getObjects(name); } catch (eN) { return; } for (const o of arr) { try { const w = o.getWidth(), h = o.getHeight(), cx = o.getX() + w / 2, cy = o.getY() + h / 2; const foot = cy + h * 0.42; chars.push({ l: cx - w * 0.28, r: cx + w * 0.28, t: cy - h * 0.42, b: foot, foot }); o.setZOrder(Math.round(foot / 10)); } catch (eC) {} } };
   collect('Adventurer');
+  collect('NpcToken');
+  collect('EnemyBatch4');
   for (const n of foeNames) collect(n);
   const applyTo = (name, isRock) => {
     let arr = [];
@@ -5065,9 +5041,9 @@ gdjs.copyArray(runtimeScene.getObjects("BtnAlmanacAdventure"), gdjs.AdventureCod
       try { gy = o.getVariables().get('GY').getAsNumber(); if (isRock) span = o.getVariables().get('Span').getAsNumber() || 1; } catch (eV2) { continue; }
       const baseY = (gy + span) * TS;
       try { o.setZOrder(Math.round(baseY / 10)); } catch (eZ) {}
-      const w = o.getWidth(), h = o.getHeight(), cx = o.getX(), cy = o.getY();
-      const pl = cx - w / 2, pr = cx + w / 2;
-      const pt = cy - h / 2 + h * (isRock ? 0 : 0.22), pb = cy + h / 2;
+      const w = o.getWidth(), h = o.getHeight(), x = o.getX(), y = o.getY();
+      const pl = x, pr = x + w;
+      const pt = y + h * (isRock ? 0 : 0.22), pb = y + h;
       let hit = false;
       for (const c of chars) {
         if (baseY <= c.foot) continue;
@@ -7173,6 +7149,7 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
+  if (!VaultarisMapReturn.ready(runtimeScene)) return;
   if (!sv.get('AdvMapLoaded').getAsBoolean()) return;
   gv.get('AdvResumePending').setBoolean(false);
   const result = gv.get('EncounterResult').getAsString();
@@ -7194,11 +7171,10 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
     } catch (eSR) {}
   };
   if (result === 'victory' && heroes.length > 0) {
-    const px = gv.get('SnapPX').getAsNumber();
-    const py = gv.get('SnapPY').getAsNumber();
+    const [gx, gy, px, py] = VaultarisMapReturn.position(runtimeScene);
     heroes[0].setPosition(px, py);
-    sv.get('AdvGX').setNumber(gv.get('SnapGX').getAsNumber());
-    sv.get('AdvGY').setNumber(gv.get('SnapGY').getAsNumber());
+    sv.get('AdvGX').setNumber(gx);
+    sv.get('AdvGY').setNumber(gy);
     sv.get('AdvToX').setNumber(px);
     sv.get('AdvToY').setNumber(py);
     sv.get('AdvDir').setString(gv.get('SnapDir').getAsString());
@@ -7593,6 +7569,10 @@ gdjs.AdventureCode.userFunc0x37fc900 = function GDJSInlineCode(runtimeScene) {
   const VL = ui.getCameraX() - W / 2, VT = ui.getCameraY() - H / 2;
   const open = sv.get('AdvSettingsOpen').getAsBoolean();
   const objs = (n) => { try { return runtimeScene.getObjects(n); } catch (e) { return []; } };
+  if(!open){for(const n of ['BtnAdvSettingsHome','BtnAdvSettingsMenu','BtnAdvSettingsClose','AdvSettingsTitle'])for(const o of objs(n))o.hide(true);}
+  if(!open)for(const o of objs('long_button')){
+    if(['BtnAdvSettingsHome','BtnAdvSettingsMenu','BtnAdvSettingsClose'].includes(o.getVariables().get('Target').getAsString()))o.hide(true);
+  }
   const first = (n) => { const a = objs(n); return a.length ? a[0] : null; };
   const place = (o, x, y, w, h) => { if (!o) return; try { o.setPosition(x, y); } catch (e) {} if (w !== undefined) { try { o.setWidth(w); } catch (e) {} } if (h !== undefined) { try { o.setHeight(h); } catch (e) {} } };
   const glyphPad = (o) => {
@@ -7606,19 +7586,28 @@ gdjs.AdventureCode.userFunc0x37fc900 = function GDJSInlineCode(runtimeScene) {
     } catch (e) { return 0; }
   };
   for (const o of objs('AdvSettingsBg')) { try { o.hide(true); } catch (e) {} }
-  const PW = Math.min(600, W - 32), PH = Math.min(460, H - 32);
+  const PW = Math.min(600, W - 32), PH = Math.min(540, H - 32);
   const PX = VL + (W - PW) / 2, PY = VT + (H - PH) / 2;
   const panel = first('SettingsPanelAdv');
   if (panel) { place(panel, PX, PY, PW, PH); try { panel.setZOrder(20); } catch (e) {} try { panel.hide(!open); } catch (e) {} }
   const title = first('AdvSettingsTitle');
-  if (title) { if (!title._setC) { title._setC = true; try { title.setTextAlignment('center'); } catch (e) {} } try { title.setWrapping(true); title.setWrappingWidth(PW - 40); } catch (e) {} place(title, PX + 20, PY + 26, PW - 40, 44); try { title.setZOrder(22); } catch (e) {} }
+  if (title) { title.hide(!open); if (!title._setC) { title._setC = true; try { title.setTextAlignment('center'); } catch (e) {} } try { title.setWrapping(true); title.setWrappingWidth(PW - 40); } catch (e) {} place(title, PX + 20, PY + 26, PW - 40, 44); try { title.setZOrder(22); } catch (e) {} }
   const BW = Math.min(400, PW - 80), BH = 56;
   const bx = VL + (W - BW) / 2;
-  const names = ['BtnAdvSettingsHome', 'BtnAdvSettingsMenu', 'BtnAdvSettingsClose'];
+  if(!runtimeScene.__advCharacterButton){
+    const label=runtimeScene.createObject('BtnAdvSettingsHome');
+    const bg=runtimeScene.createObject('long_button');
+    label.setLayer('UI');bg.setLayer('UI');
+    bg.getVariables().get('Target').setString('BtnAdvSettingsCharacter');
+    label.getBehavior('Text').setText('Character Menu');
+    runtimeScene.__advCharacterButton={label,bg};
+  }
+  const names = ['BtnAdvSettingsCharacter','BtnAdvSettingsHome', 'BtnAdvSettingsMenu', 'BtnAdvSettingsClose'];
   const gap = Math.max(12, (PH - 84 - names.length * BH) / (names.length + 1));
   names.forEach((nm, i) => {
     const by = PY + 84 + gap + i * (BH + gap);
-    const lb = first(nm);
+    const lb = nm==='BtnAdvSettingsCharacter'?runtimeScene.__advCharacterButton.label:first(nm);
+    if (lb) lb.hide(!open);
     const bg = objs('long_button').find((o) => { try { return o.getVariables().get('Target').getAsString() === nm; } catch (e) { return false; } });
     if (bg) { place(bg, bx, by, BW, BH); try { bg.setZOrder(21); } catch (e) {} try { bg.hide(lb ? lb.isHidden() : !open); } catch (e) {} }
     if (lb) { if (!lb._setC) { lb._setC = true; try { lb.setTextAlignment('center'); } catch (e) {} } try { lb.setWrapping(true); lb.setWrappingWidth(BW - 16); } catch (e) {} place(lb, bx + 8, by + (BH - lb.getHeight()) / 2 + glyphPad(lb), BW - 16); try { lb.setZOrder(22); } catch (e) {} }
@@ -7645,10 +7634,21 @@ gdjs.AdventureCode.userFunc0x37fc900 = function GDJSInlineCode(runtimeScene) {
     if (downNow && !st2.prev) {
       const out = [im.getMouseX(), im.getMouseY()];
       try { ui.convertCoords(out[0], out[1], 0, out); } catch (e) {}
+      if(!open&&!sv.get('TutModalOpen').getAsBoolean()&&!sv.get('AdvCombatActive').getAsBoolean()&&
+        out[0]>=VL+W-176&&out[0]<=VL+W-16&&out[1]>=VT+16&&out[1]<=VT+64)
+        sv.get('AdvSettingsOpen').setBoolean(true);
+      const closeY=PY+84+gap+names.indexOf('BtnAdvSettingsClose')*(BH+gap);
+      if(open&&out[0]>=bx&&out[0]<=bx+BW&&out[1]>=closeY&&out[1]<=closeY+BH)
+        sv.get('AdvSettingsOpen').setBoolean(false);
       names.forEach((nm, i) => {
         const by = PY + 84 + gap + i * (BH + gap);
         const inside = open && out[0] >= bx && out[0] <= bx + BW && out[1] >= by && out[1] <= by + BH;
-        try { sv.get(varFor[nm]).setBoolean(inside); } catch (e) {}
+        if(nm==='BtnAdvSettingsCharacter'){
+          if(inside){
+            sv.get('AdvSettingsOpen').setBoolean(false);
+            runtimeScene.getGame().getSceneStack().replace('CharacterMenu',false);
+          }
+        }else try { sv.get(varFor[nm]).setBoolean(inside); } catch (e) {}
       });
     }
     if (!downNow && st2.prev) {
@@ -7741,12 +7741,12 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
   const base = runtimeScene.getLayer('');
   const LEFT = (gdjs.InputManager && gdjs.InputManager.MOUSE_LEFT_BUTTON !== undefined) ? gdjs.InputManager.MOUSE_LEFT_BUTTON : 0;
   const st = runtimeScene.__npc || (runtimeScene.__npc = { byObj: {}, rearm: false, wasPressed: false, pinGX: -99, pinGY: -99 });
-  const NPCS = globalThis.VaultarisStory.npcs;
   const objs = (n) => { try { return runtimeScene.getObjects(n); } catch (e) { return []; } };
   const first = (n) => { const a = objs(n); return a.length > 0 ? a[0] : null; };
   const TS = Math.round(sv.get('AdvTile').getAsNumber()) || 96;
   const mapLoaded = sv.get('AdvMapLoaded').getAsBoolean();
   const mapId = sv.get('AdvLoadedMapId').getAsString();
+  const NPCS = VaultarisCrowd.forMap(mapId);
   const combat = sv.get('AdvCombatActive').getAsBoolean();
   const tutOpen = sv.get('TutModalOpen').getAsBoolean();
   const ENEMY_NAMES = ['EnemyGoblin','EnemySporeling','EnemyBird','EnemyBear','EnemyBrambleback','EnemyTrapper','EnemySovereign','EnemyMireledger','EnemyHushmoth','EnemyGallowskite','EnemyGrudgedoor','EnemyBristlebox','EnemySoggyoracle','EnemyChandelier','EnemyVerdict','EnemyUsher','EnemyHusk'];
@@ -7780,21 +7780,37 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     return true;
   };
   if (mapLoaded && !combat) {
+    let cells = runtimeScene.__crowdCells;
+    if (!cells || cells.mapId !== mapId) {
+      cells = runtimeScene.__crowdCells = {mapId, list:VaultarisCrowd.cells(
+        Math.round(sv.get('AdvMapW').getAsNumber()),
+        Math.round(sv.get('AdvMapH').getAsNumber()), mapId), next:0};
+    }
+    const occupiedNpc = (x,y) => objs('NpcToken').some(o =>
+      Math.abs(o.getX()/TS-x)<0.6 && Math.abs(o.getY()/TS-y)<0.6);
     for (const npc of NPCS) {
       if (npc.mapId !== mapId) continue;
       let exists = false;
       for (const o of objs('NpcToken')) if (o.__npcId === npc.id) { exists = true; break; }
       if (exists) continue;
+      if (!VaultarisCrowd.ensure(runtimeScene.getGame(), npc.animation)) continue;
       // Map generation can put water or an obstacle on the requested anchor.
       // Find the nearest safe deck cell instead of leaving the NPC invisible.
       let nx = npc.gx, ny = npc.gy;
-      if (!cellSafe(nx, ny)) {
+      if (npc.roaming) {
+        let found = false;
+        while (cells.next < cells.list.length) {
+          const [x,y] = cells.list[cells.next++];
+          if (cellSafe(x,y) && !occupiedNpc(x,y)) { nx=x; ny=y; found=true; break; }
+        }
+        if (!found) continue;
+      } else if (!cellSafe(nx, ny) || occupiedNpc(nx,ny)) {
         let best = Infinity;
         const w = Math.round(sv.get('AdvMapW').getAsNumber());
         const h = Math.round(sv.get('AdvMapH').getAsNumber());
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const dist = Math.abs(x - npc.gx) + Math.abs(y - npc.gy);
-          if (dist < best && cellSafe(x, y)) { best = dist; nx = x; ny = y; }
+          if (dist < best && cellSafe(x, y) && !occupiedNpc(x,y)) { best = dist; nx = x; ny = y; }
         }
         if (!Number.isFinite(best)) continue;
       }
@@ -7809,6 +7825,13 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       inst.setZOrder(player ? player.getZOrder() + 1 : 100);
       inst.hide(false);
       inst.__npcId = npc.id;
+      inst.__npcRoaming = !!npc.roaming;
+    }
+    VaultarisCrowd.tick(runtimeScene, objs('NpcToken'), cellSafe, TS,
+      tutOpen || sv.get('NpcDialogueOpen').getAsBoolean());
+    for (const o of objs('NpcToken')) {
+      o.getVariables().get('GX').setNumber(Math.round(o.getX()/TS));
+      o.getVariables().get('GY').setNumber(Math.round(o.getY()/TS));
     }
   }
   const progress = () => { try { const p = gv.get('NpcProgress').toJSObject(); return (p && typeof p === 'object') ? p : {}; } catch (e) { return {}; } };
@@ -7869,7 +7892,7 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
   if (!dlgOpen && nearest && promptT) {
     const c = toUI(nearest.o.getX() + nearest.o.getWidth() / 2, nearest.o.getY());
     const left = ui.getCameraX() - W / 2, top = ui.getCameraY() - H / 2;
-    const bw = 180, bh = 64;
+    const bw = 144, bh = 51.2;
     const x = Math.max(left + 12, Math.min(left + W - bw - 12, c[0] - bw / 2));
     const y = Math.max(top + 12, Math.min(top + H - bh - 12, c[1] - bh - 12));
     talkRect = {x,y,w:bw,h:bh};
@@ -7890,6 +7913,13 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     const lines = [];
     for (const ol of (npc.once || [])) if (!p.SeenOnce[ol.id]) { lines.push(ol.text); p.SeenOnce[ol.id] = true; }
     for (const t of (npc.repeat || [])) lines.push(t);
+    // Roaming residents have local follow-ups on later visits. Story NPCs
+    // retain their authored progression and never draw from this pool.
+    if (!p.ResidentVisits || typeof p.ResidentVisits !== 'object') p.ResidentVisits = {};
+    const visit = Number(p.ResidentVisits[npc.id]) || 0;
+    const remark = VaultarisCrowd.remark(npc, visit);
+    if (remark) lines.splice(0, lines.length, remark);
+    if (npc.roaming) p.ResidentVisits[npc.id] = visit + 1;
     if (lines.length === 0) lines.push('...');
     saveProgress(p);
     st.lines = lines;
@@ -7938,9 +7968,13 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       if (typeof o.setSize === 'function') o.setSize(w,h);
       else { o.setWidth(w); o.setHeight(h); }
     };
-    show(panel, true); show(portrait, true); show(nameT, true); show(bodyT, true); show(nextBg, true); show(nextT, true); show(promptT, false);
+    show(panel, true); show(nameT, true); show(bodyT, true); show(nextBg, true); show(nextT, true); show(promptT, false);
     if (panel) { panel.setPosition(px0, py0); size(panel,pw,ph); panel.setZOrder(80); }
-    if (portrait) { show(portrait, portraitSpace > 16); if (npc && portrait.__npcPortraitKey !== npc.id) { portrait.setAnimationName(npc.animation); portrait.__npcPortraitKey = npc.id; } portrait.setPosition(px0 + 12, py0 + 40); try { portrait.setWidth(wide ? 150 : 100); portrait.setHeight(wide ? 150 : 100); } catch (e) {} portrait.setZOrder(81); }
+    if (portrait) {
+      show(portrait,false);
+    }
+    VaultarisCrowd.showPortrait(runtimeScene,portraitSpace>16 ? npc?.animation : null,
+      px0+12,py0+40,wide?150:100);
     if (nameT) { nameT.setPosition(px0 + portraitSpace, py0 + 12); try { nameT.setWidth(pw - portraitSpace - 16); nameT.setCharacterSize(wide ? 32 : 22); } catch (e) {} setText(nameT, npc ? npc.name : ''); nameT.setZOrder(82); }
     if (bodyT) { bodyT.setPosition(px0 + portraitSpace, py0 + (wide ? 62 : 48)); try { bodyT.setWidth(pw - portraitSpace - 16); bodyT.setCharacterSize(wide ? 28 : 20); bodyT.setWrapping(true); bodyT.setWrappingWidth(pw - portraitSpace - 16); } catch (e) {} setText(bodyT, lines[idx]); bodyT.setZOrder(82); }
     const nbW = wide ? 220 : 160, nbH = wide ? 56 : 40;
@@ -7960,6 +7994,7 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       }
     }
   } else {
+    VaultarisCrowd.showPortrait(runtimeScene,null);
     show(panel, false); show(portrait, false); show(nameT, false); show(bodyT, false); show(nextBg, false); show(nextT, false);
   }
   if (sv.get('NpcDialogueOpen').getAsBoolean() || st.rearm) {
@@ -8117,12 +8152,12 @@ gdjs.AdventureCode.userFunc0x3847188 = function GDJSInlineCode(runtimeScene) {
       else { const r = hash2(gx, gy); anim = r < 0.5 ? 'Terrain_96_Water_Dark' : (r < 0.7 ? 'Terrain_96_Water_Deep' : (r < 0.9 ? 'Terrain_96_Water_Turquoise' : 'Terrain_96_Water_Foam')); }
     } else if (walkC(gx, gy)) {
       const nearWater = isWaterC(gx, gy - 1) || isWaterC(gx, gy + 1) || isWaterC(gx - 1, gy) || isWaterC(gx + 1, gy);
-      if (nearWater) anim = hash2(gx * 3, gy * 7) < 0.6 ? 'Terrain_96_Shore_Sand' : 'Terrain_96_Shore_Gravel';
+      if (nearWater) anim = 'Terrain_96_Dock_Wet';
       else if (bossX >= 0 && Math.abs(gx - bossX) <= 1 && Math.abs(gy - bossY) <= 1) anim = 'Terrain_96_Quay_Stone';
       else {
         const nsW = walkC(gx, gy - 1) && walkC(gx, gy + 1);
         const ewW = walkC(gx - 1, gy) && walkC(gx + 1, gy);
-        anim = nsW && !ewW ? 'Terrain_96_Dock_Oak_Vertical' : (ewW && !nsW ? 'Terrain_96_Dock_Oak_Horizontal' : (hash2(gx, gy) < 0.5 ? 'Terrain_96_Dock_Oak_Horizontal' : 'Terrain_96_Dock_Oak_Vertical'));
+        anim = nsW && !ewW ? 'Terrain_96_Dock_Oak_Vertical' : 'Terrain_96_Dock_Oak_Horizontal';
       }
     } else {
       const r = hash2(gx * 7, gy * 3);
@@ -8203,34 +8238,15 @@ gdjs.AdventureCode.userFunc0x3503b48 = function GDJSInlineCode(runtimeScene, obj
     const facing=v.get('Facing').getAsString();
     const f=({Up:[0,-1],Down:[0,1],Left:[-1,0],Right:[1,0]})[facing]||[0,1];
     const bossKit=VaultarisBosses.get(eid);
-    const alerted = bossKit?VaultarisBosses.detects(eid,gx,gy,pgx,pgy,f[0],f[1]):cheb <= rng;
+    const walk=(dx,dy)=>{
+      try{return sv.get('AdvWalk').getChildAt(gy+dy).getChildAt(gx+dx).getAsNumber()===1;}
+      catch(e){return false;}
+    };
+    const alerted = bossKit?VaultarisBosses.detects(eid,gx,gy,pgx,pgy,f[0],f[1]):
+      VaultarisEncounters.detects(VaultarisEncounters.definition(runtimeScene.getGame(),eid),
+        pgx-gx,pgy-gy,f[0],f[1],walk);
     try { v.get('State').setString(alerted ? 'Alerted' : 'Neutral'); } catch (eS) {}
     try { const want = alerted ? PREFIX[eid] + '_TelegraphAttack' : PREFIX[eid] + '_Idle'; if (o.getAnimationName() !== want) o.setAnimationName(want); const fl = o.getBehavior('Flippable'); if (fl) fl.flipX(pgx < gx); } catch (eA) {}
-    if (alerted && (bossKit || cheb <= 1) && !v.get('EncounterFired').getAsBoolean() && !sv.get('AdvCombatActive').getAsBoolean() && !gv.get('EncounterActive').getAsBoolean() && Date.now() / 1000 >= gv.get('S5CooldownUntil').getAsNumber()) {
-      const heroes = runtimeScene.getObjects('Adventurer');
-      const layer = runtimeScene.getLayer('');
-      gv.get('SnapMapId').setString(sv.get('AdvLoadedMapId').getAsString());
-      gv.get('SnapGX').setNumber(pgx); gv.get('SnapGY').setNumber(pgy);
-      gv.get('SnapPX').setNumber(heroes.length > 0 ? heroes[0].getX() : gx * 96);
-      gv.get('SnapPY').setNumber(heroes.length > 0 ? heroes[0].getY() : gy * 96);
-      gv.get('SnapDir').setString(sv.get('AdvDir').getAsString());
-      try { gv.get('SnapCamX').setNumber(layer.getCameraX()); gv.get('SnapCamY').setNumber(layer.getCameraY()); gv.get('SnapZoom').setNumber(layer.getCameraZoom ? layer.getCameraZoom() : 1); } catch (eC) {}
-      gv.get('SnapEnemyId').setString(eid);
-      const isBoss = eid.indexOf('boss_') === 0;
-      const major7 = ['enemy_shellbastion','enemy_reefexecutioner','enemy_dreadhelmsman','enemy_admiraldrowned'].includes(eid);
-      let cols = 5, rows = 5;
-      if (isBoss) { cols = rows = 9; } else if (major7) { cols = rows = 7; }
-      else { try { const dd = gv.get('DungeonDefs'); const cur = gv.get('CurrentLevelId').getAsString(); for (let i = 0; i < dd.getChildrenCount(); i++) { const d = dd.getChildAt(i); if (d.getChild('LevelId').getAsString() === cur) { const c = Math.round(d.getChild('BoardCols').getAsNumber()), r = Math.round(d.getChild('BoardRows').getAsNumber()); if (c >= 3 && c <= 21) cols = c; if (r >= 3 && r <= 21) rows = r; break; } } } catch (eD) {} }
-      gv.get('BattleBoardCols').setNumber(cols); gv.get('BattleBoardRows').setNumber(rows);
-      gv.get('SnapEnemyGX').setNumber(gx); gv.get('SnapEnemyGY').setNumber(gy);
-      gv.get('EncounterActive').setBoolean(true);
-      gv.get('EncounterResult').setString('');
-      v.get('EncounterFired').setBoolean(true);
-      gv.get('S5CooldownUntil').setNumber(Date.now() / 1000 + 30);
-      sv.get('AdvCombatActive').setBoolean(true);
-      sv.get('AdvEncounterPending').setBoolean(true);
-      break;
-    }
   }
 };
 gdjs.AdventureCode.eventsList54 = function(runtimeScene) {
@@ -9104,7 +9120,7 @@ isConditionTrue_0 = false;
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-{isConditionTrue_0 = runtimeScene.getOnceTriggers().triggerOnce(106964284);
+{isConditionTrue_0 = false; // Settings opening is handled by the UI input handler.
 }
 }
 }
@@ -9294,7 +9310,7 @@ isConditionTrue_0 = false;
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-{isConditionTrue_0 = runtimeScene.getOnceTriggers().triggerOnce(106978524);
+{isConditionTrue_0 = false; // Settings closing is handled by the UI input handler.
 }
 }
 }

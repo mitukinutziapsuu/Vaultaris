@@ -3,7 +3,35 @@
   const key = 'vaultaris.music.enabled';
   let enabled = true;
   try { enabled = localStorage.getItem(key) !== 'off'; } catch (_) {}
+  let menuScene = null;
+  function retryMenuOnGesture() {
+    if (!enabled || !menuScene) return;
+    const game = menuScene.getGame();
+    if (game.getSceneStack().getCurrentScene() !== menuScene) return;
+    const mode = game.getVariablesForExtension('VaultarisMusic').getFromIndex(1).getAsString();
+    if (mode !== 'MENU') return;
+    const sound = game.getSoundManager().getMusicOnChannel(10);
+    if (sound && (!sound.isLoaded() || sound.playing())) return;
+    game.getSoundManager().playMusicOnChannel('BGM_Menu',10,true,100,1);
+    VaultarisAudio.menuStarted(menuScene);
+  }
+  for (const event of ['pointerdown', 'pointerup', 'keydown', 'touchend'])
+    window.addEventListener(event, retryMenuOnGesture, {passive:true});
   globalThis.VaultarisAudio = {
+    noteMenu(scene) { menuScene = scene; },
+    menuStarted(scene) {
+      const manager=scene.getGame().getSoundManager(), sound=manager.getMusicOnChannel(10);
+      if(!sound)return;
+      const restoreVolume=()=>{
+        if(enabled && manager.getMusicOnChannel(10)===sound){
+          sound._howl.volume(1);
+          sound.setVolume(1);
+        }
+      };
+      restoreVolume();
+      // HTML5 music can finish loading after the initial volume is set.
+      sound._howl.once('play',()=>setTimeout(restoreVolume,0));
+    },
     enabled: () => enabled,
     setEnabled(scene, value) {
       enabled = !!value;
@@ -53,6 +81,7 @@
       panel(state.music, bx, musicY, bw, bh);
       state.music.setColor(VaultarisAudio.enabled() ? '255;255;255' : '170;180;190');
       label(state.musicLabel, 'Music  •  ' + (VaultarisAudio.enabled() ? 'On' : 'Off'), bx, musicY + 12, bw, 26, '235;220;174');
+      globalThis.VaultarisButtonAudit?.fit(state.musicLabel,state.music);
       label(state.help, 'Music controls background tracks. Sound effects remain enabled.', bx, musicY + bh + 5, bw, 18, '190;209;214', 'left');
       const title = O('TitleText');
       label(title, 'Settings', x, panelY + 18, panelW, 32, '235;205;130');

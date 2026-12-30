@@ -277,6 +277,8 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   for (const k of ['PortraitBully', 'PortraitHobbyist', 'PortraitGrimoire']) {
     for (const o of objs(k)) show(o, PORT[hid] === k);
   }
+  VaultarisProgression.normalize(gv);
+  VaultarisProgression.insight(gv);
   const heroLevel = Math.round(gv.get('HeroLevel').getAsNumber()) || 1;
   const heroXP = Math.round(gv.get('HeroXP').getAsNumber()) || 0;
   let xpNext = Math.round(gv.get('XPNext').getAsNumber()) || 0;
@@ -285,7 +287,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   const insEXP = Math.round(gv.get('InsightEXP').getAsNumber()) || 0;
   const insPoints = Math.round(gv.get('InsightPoints').getAsNumber()) || 0;
   const insSkill = Math.round(gv.get('InsightSkillPoints').getAsNumber()) || 0;
-  const rankCap = Math.round(gv.get('HoneRankCap').getAsNumber()) || 10;
+  // Status ranks are unlimited.
   const saved = {
     agi: Math.round(gv.get('StatusAgility').getAsNumber()) || 1,
     spd: Math.round(gv.get('StatusSpeed').getAsNumber()) || 1,
@@ -359,7 +361,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   const lvlT = first('LevelText');
   if (lvlT) { try { lvlT.setCharacterSize(fBody); lvlT.setColor('214;222;230'); } catch (e) {} setText(lvlT, 'Player Level ' + heroLevel + '  ·  Insight Level ' + insLevel); place(lvlT, tx, y + Math.round(fName * 1.3) + 2, tw, lineH); }
   const expT = first('ExpText');
-  if (expT) { try { expT.setCharacterSize(fBody); expT.setColor('214;222;230'); } catch (e) {} setText(expT, 'EXP ' + heroXP + '/' + xpNext + '  ·  Insight EXP ' + insEXP + '/15'); place(expT, tx, y + Math.round(fName * 1.3) + 2 + lineH, tw, lineH); }
+  if (expT) { try { expT.setCharacterSize(fBody); expT.setColor('214;222;230'); } catch (e) {} setText(expT, 'Hero EXP ' + heroXP + '/' + xpNext + '  ·  Insight EXP ' + insEXP + '/15'); place(expT, tx, y + Math.round(fName * 1.3) + 2 + lineH, tw, lineH); }
   y += Math.max(ps, profTextH) + gapA;
 
   // ---- EXP bar ----
@@ -385,8 +387,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
     const s = statRows[i];
     const ry = statY0 + i * rowH;
     const cur = staged[s.key];
-    const capped = cur >= rankCap;
-    const can = !capped && staged.pts > 0;
+    const can = staged.pts > 0;
     const stT = first(s.txt);
     if (stT) {
       try { stT.setCharacterSize(fBody); stT.setColor('214;222;230'); stT.setWrapping(true); stT.setWrappingWidth(textW); } catch (e) {}
@@ -399,17 +400,18 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
     const bt = first(s.btn);
     if (bt) {
       try { bt.setCharacterSize(fSmall); bt.setColor(can ? '235;205;130' : '165;180;188'); bt.setTextAlignment('center'); bt.setZOrder(4); } catch (e) {}
-      setText(bt, capped ? (s.short + ' max') : ('+ ' + s.short));
+      setText(bt, '+ ' + s.short);
       let th = 21;
       try { const bb = bt.getRendererObject().getLocalBounds(); if (bb && bb.height > 0) th = bb.height; } catch (e) {}
       place(bt, bx, ry + (btnH - th) / 2, btnW, th);
+      globalThis.VaultarisButtonAudit?.fit(bt,buttons[i]);
     }
   }
   y += 3 * rowH + gapB;
 
   // ---- hone title ----
   const honeT = first('HoneTitle');
-  if (honeT) { try { honeT.setCharacterSize(narrow ? 14 : 18); honeT.setColor('216;178;74'); } catch (e) {} setText(honeT, 'Hone a Status — ' + staged.pts + ' unspent point' + (staged.pts === 1 ? '' : 's')); place(honeT, px, y, pw, 24); }
+  if (honeT) { try { honeT.setCharacterSize(narrow ? 14 : 18); honeT.setColor('216;178;74'); } catch (e) {} setText(honeT, 'Hone a Status — ' + staged.pts + ' unspent point' + (staged.pts === 1 ? '' : 's') + ' | No rank cap'); place(honeT, px, y, pw, 24); }
   y += 24 + gapB;
 
   // ---- action buttons ----
@@ -432,6 +434,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
       let th2 = 21;
       try { const bb = bt.getRendererObject().getLocalBounds(); if (bb && bb.height > 0) th2 = bb.height; } catch (e) {}
       place(bt, ax, actY + (actH - th2) / 2, actW, th2);
+      globalThis.VaultarisButtonAudit?.fit(bt,buttons[i + 3]);
       setOp(bt, dirty ? 255 : 51);
     }
   }
@@ -475,9 +478,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
       if (inRect(bx, ry, btnW, btnH)) {
         const s = statRows[i];
         const cur = staged[s.key];
-        if (cur >= rankCap) {
-          sv.get('HoneMsg').setString(s.label + ' is already at its cap (' + rankCap + ').');
-        } else if (staged.pts <= 0) {
+        if (staged.pts <= 0) {
           sv.get('HoneMsg').setString('Not enough points: ' + s.label + ' needs 1 unspent point.');
         } else {
           staged[s.key] = cur + 1;
@@ -498,7 +499,18 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
         gv.get('StatusPoints').setNumber(staged.pts);
         sv.get('HoneMsg').setString('Saved: Agility ' + staged.agi + ', Speed ' + staged.spd + ', Parry ' + staged.par + '.');
         try {
-          const save = { Version: Math.round(gv.get('SaveFormatVersion').getAsNumber()) || 1, EquippedWeaponId: gv.get('EquippedWeaponId').getAsString(), EquippedSkill1Id: gv.get('EquippedSkill1Id').getAsString(), EquippedSkill2Id: gv.get('EquippedSkill2Id').getAsString(), OwnedSkills: gv.get('OwnedSkills').toJSObject(), SelectedHeroId: gv.get('SelectedHeroId').getAsString(), EquippedArmorId: gv.get('EquippedArmorId').getAsString(), EquippedAccessoryId: gv.get('EquippedAccessoryId').getAsString(), HeroLevel: Math.round(gv.get('HeroLevel').getAsNumber()), HeroXP: parseFloat(gv.get('HeroXP').getAsNumber()) || 0, LastPlayedTimestamp: Date.now(), PendingOfflineRewards: Math.round(gv.get('PendingOfflineRewards').getAsNumber()) || 0, CurrentLevelId: gv.get('CurrentLevelId').getAsString() || 'level_1', LevelProgression: gv.get('LevelProgression').toJSObject(), LevelSeeds: gv.get('LevelSeeds').toJSObject(), Checkpoints: gv.get('CheckpointActivated').toJSObject(), CheckpointRespawn: gv.get('CheckpointRespawn').getAsString(), StatusXP: Math.floor(gv.get('StatusXP').getAsNumber()) || 0, AfkActive: gv.get('AfkActive').getAsBoolean(), AfkStartTime: Math.floor(gv.get('AfkStartTime').getAsNumber()) || 0, AfkFloor: Math.round(gv.get('AfkFloor').getAsNumber()) || 0, AfkReport: gv.get('AfkReport').getAsString(), StatusAgility: Math.round(gv.get('StatusAgility').getAsNumber()) || 1, StatusSpeed: Math.round(gv.get('StatusSpeed').getAsNumber()) || 1, StatusParry: Math.round(gv.get('StatusParry').getAsNumber()) || 1, SpeedCharge: Math.round(gv.get('SpeedCharge').getAsNumber()) || 0, ExtraAttacks: Math.round(gv.get('ExtraAttacks').getAsNumber()) || 0, StatusPoints: Math.floor(gv.get('StatusPoints').getAsNumber()) || 0, StatusLevelRecorded: Math.round(gv.get('StatusLevelRecorded').getAsNumber()) || 1, InsightEXP: Math.floor(gv.get('InsightEXP').getAsNumber()) || 0, InsightLevel: Math.floor(gv.get('InsightLevel').getAsNumber()) || 0, InsightPoints: Math.floor(gv.get('InsightPoints').getAsNumber()) || 0, InsightSkillPoints: Math.floor(gv.get('InsightSkillPoints').getAsNumber()) || 0, InsightAllocA: Math.floor(gv.get('InsightAllocA').getAsNumber()) || 0, InsightAllocS: Math.floor(gv.get('InsightAllocS').getAsNumber()) || 0, InsightAllocP: Math.floor(gv.get('InsightAllocP').getAsNumber()) || 0, DiscoveredBehaviors: gv.get('DiscoveredBehaviors').toJSObject(), AlmanacUnlocked: gv.get('AlmanacUnlocked').toJSObject(), DefeatedEnemies: gv.get('DefeatedEnemies').toJSObject(), TutorialProgress: gv.get('TutorialProgress').toJSObject(), TutorialEnabled: gv.get('TutorialEnabled').getAsBoolean(), TutorialResetCount: Math.round(gv.get('TutorialResetCount').getAsNumber()) || 0, EncounterCount: Math.round(gv.get('EncounterCount').getAsNumber()) || 0, EnemyVictoryCounts: gv.get('EnemyVictoryCounts').toJSObject(), AutoBattleOn: gv.get('AutoBattleOn').getAsBoolean() };
+          let previous = {};
+          try {
+            gdjs.evtTools.storage.loadJSONFileFromStorage('DarkTacticalSave');
+            if (gdjs.evtTools.storage.elementExistsInJSONFile('DarkTacticalSave', 'dark_tactical_save_1')) {
+              const holder = new gdjs.Variable();
+              gdjs.evtTools.storage.readStringFromJSONFile('DarkTacticalSave', 'dark_tactical_save_1', runtimeScene, holder);
+              const parsed = JSON.parse(holder.getAsString() || '{}');
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) previous = parsed;
+            }
+            gdjs.evtTools.storage.unloadJSONFile('DarkTacticalSave');
+          } catch (e) {}
+          const save = { ...previous, Version: Math.round(gv.get('SaveFormatVersion').getAsNumber()) || 1, EquippedWeaponId: gv.get('EquippedWeaponId').getAsString(), EquippedSkill1Id: gv.get('EquippedSkill1Id').getAsString(), EquippedSkill2Id: gv.get('EquippedSkill2Id').getAsString(), OwnedSkills: gv.get('OwnedSkills').toJSObject(), SelectedHeroId: gv.get('SelectedHeroId').getAsString(), EquippedArmorId: gv.get('EquippedArmorId').getAsString(), EquippedAccessoryId: gv.get('EquippedAccessoryId').getAsString(), HeroLevel: Math.round(gv.get('HeroLevel').getAsNumber()), HeroXP: parseFloat(gv.get('HeroXP').getAsNumber()) || 0, LastPlayedTimestamp: Date.now(), PendingOfflineRewards: Math.round(gv.get('PendingOfflineRewards').getAsNumber()) || 0, CurrentLevelId: gv.get('CurrentLevelId').getAsString() || 'level_1', LevelProgression: gv.get('LevelProgression').toJSObject(), LevelSeeds: gv.get('LevelSeeds').toJSObject(), Checkpoints: gv.get('CheckpointActivated').toJSObject(), CheckpointRespawn: gv.get('CheckpointRespawn').getAsString(), StatusXP: Math.floor(gv.get('StatusXP').getAsNumber()) || 0, AfkActive: gv.get('AfkActive').getAsBoolean(), AfkStartTime: Math.floor(gv.get('AfkStartTime').getAsNumber()) || 0, AfkFloor: Math.round(gv.get('AfkFloor').getAsNumber()) || 0, AfkReport: gv.get('AfkReport').getAsString(), StatusAgility: Math.round(gv.get('StatusAgility').getAsNumber()) || 1, StatusSpeed: Math.round(gv.get('StatusSpeed').getAsNumber()) || 1, StatusParry: Math.round(gv.get('StatusParry').getAsNumber()) || 1, SpeedCharge: Math.round(gv.get('SpeedCharge').getAsNumber()) || 0, ExtraAttacks: Math.round(gv.get('ExtraAttacks').getAsNumber()) || 0, StatusPoints: Math.floor(gv.get('StatusPoints').getAsNumber()) || 0, StatusLevelRecorded: Math.round(gv.get('StatusLevelRecorded').getAsNumber()) || 1, InsightEXP: Math.floor(gv.get('InsightEXP').getAsNumber()) || 0, InsightLevel: Math.floor(gv.get('InsightLevel').getAsNumber()) || 0, InsightPoints: Math.floor(gv.get('InsightPoints').getAsNumber()) || 0, InsightSkillPoints: Math.floor(gv.get('InsightSkillPoints').getAsNumber()) || 0, InsightAllocA: Math.floor(gv.get('InsightAllocA').getAsNumber()) || 0, InsightAllocS: Math.floor(gv.get('InsightAllocS').getAsNumber()) || 0, InsightAllocP: Math.floor(gv.get('InsightAllocP').getAsNumber()) || 0, DiscoveredBehaviors: gv.get('DiscoveredBehaviors').toJSObject(), AlmanacUnlocked: gv.get('AlmanacUnlocked').toJSObject(), DefeatedEnemies: gv.get('DefeatedEnemies').toJSObject(), TutorialProgress: gv.get('TutorialProgress').toJSObject(), TutorialEnabled: gv.get('TutorialEnabled').getAsBoolean(), TutorialResetCount: Math.round(gv.get('TutorialResetCount').getAsNumber()) || 0, EncounterCount: Math.round(gv.get('EncounterCount').getAsNumber()) || 0, EnemyVictoryCounts: gv.get('EnemyVictoryCounts').toJSObject(), AutoBattleOn: gv.get('AutoBattleOn').getAsBoolean() };
           gdjs.evtTools.storage.loadJSONFileFromStorage('DarkTacticalSave');
           gdjs.evtTools.storage.writeStringInJSONFile('DarkTacticalSave', 'dark_tactical_save_1', JSON.stringify(save));
           gdjs.evtTools.storage.unloadJSONFile('DarkTacticalSave');

@@ -180,37 +180,7 @@ gdjs.HubCode.userFunc0x3946360 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
-  // AUTHORITATIVE: XP(L) = floor(4 * 1.4^(L-1)) at EVERY level (L1-10 = 4,5,7,10,15,21,30,42,59,82). No lookup table.
-  const reqFor = (lv) => Math.floor(4 * Math.pow(1.4, lv - 1));
-  const SPEC_TABLE = [4, 5, 7, 10, 15, 21, 30, 42, 59, 82];
-  let level = Math.round(gv.get('HeroLevel').getAsNumber());
-  if (!(level >= 1)) level = 1;
-  let xp = parseFloat(gv.get('HeroXP').getAsNumber());
-  if (!(xp >= 0)) xp = 0;
-  let guard = 0;
-  while (guard < 50) {
-    const req = reqFor(level);
-    if (!(req > 0) || xp < req) break;
-    xp -= req;
-    level += 1;
-    guard += 1;
-  }
-  gv.get('HeroLevel').setNumber(level);
-  gv.get('HeroXP').setNumber(xp);
-  const rec = Math.round(gv.get('StatusLevelRecorded').getAsNumber()) || 1;
-  if (level > rec) {
-    const gains = level - rec;
-    gv.get('StatusAgility').setNumber((Math.round(gv.get('StatusAgility').getAsNumber()) || 1) + gains);
-    gv.get('StatusSpeed').setNumber((Math.round(gv.get('StatusSpeed').getAsNumber()) || 1) + gains);
-    gv.get('StatusParry').setNumber((Math.round(gv.get('StatusParry').getAsNumber()) || 1) + gains);
-    gv.get('StatusLevelRecorded').setNumber(level);
-  }
-  try {
-    const reqs = gv.get('XPRequirements');
-    for (let i = 0; i < SPEC_TABLE.length && i < reqs.getChildrenCount(); i++) reqs.getChildAt(i).setNumber(SPEC_TABLE[i]);
-  } catch (eR) {}
-  const next = reqFor(level);
-  gv.get('XPNext').setNumber(next);
+  const {level,xp,next}=VaultarisProgression.normalize(gv);
   const ag = Math.round(gv.get('StatusAgility').getAsNumber()) || 1;
   const sp = Math.round(gv.get('StatusSpeed').getAsNumber()) || 1;
   const pa = Math.round(gv.get('StatusParry').getAsNumber()) || 1;

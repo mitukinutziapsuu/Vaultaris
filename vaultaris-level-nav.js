@@ -90,6 +90,7 @@ globalThis.VaultarisLevels = {
       label.hide(false);label.setPosition(xx,yy+Math.max(2,(h-30)/2));label.setWrapping(true);label.setWrappingWidth(w);
       label.setTextAlignment('center');label.setCharacterSize(Math.min(30,h*.65));label.setOpacity(enabled?255:(disabledOpacity===90?100:disabledOpacity));
       label.getBehavior('Text').setText(txt);label.setZOrder(5);label.setColor(state.selected && tag==='level'+state.selected?'160;245;255':'255;255;255');
+      VaultarisButtonAudit.fit(label,button);
       if(enabled) hits.push({tag,x:xx,y:yy,w,h});
     };
     const progression=gv.get('LevelProgression');
@@ -120,6 +121,7 @@ globalThis.VaultarisLevels = {
         sv.get('SelectedLevelId').setString(selected.getChild('LevelId').getAsString());
         // Reuse the original Continue Adventure save and entry path on both pages.
         gdjs.LevelsListCode.userFunc0x5af7780(scene);
+        VaultarisMapReturn.fresh(game);
         gdjs.evtTools.runtimeScene.replaceScene(scene,'Adventure',false);
       } else if(hit.startsWith('level')){
         state.selected=Number(hit.slice(5));

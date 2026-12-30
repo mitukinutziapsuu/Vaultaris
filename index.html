@@ -147,21 +147,45 @@
 <script src="vaultaris-menu-polish.js"></script>
 <script src="vaultaris-fusion-drag.js"></script>
 <script src="vaultaris-tile-preview.js"></script>
+  <script src="vaultaris-footprint-indicators.js"></script>
 <script src="vaultaris-adventure-ui.js"></script>
 <script src="vaultaris-inspect-text.js"></script>
 <script src="vaultaris-forced-charge.js"></script>
 <script src="vaultaris-resource-plan.js"></script>
 <script src="vaultaris-story.js"></script>
+<script src="vaultaris-resident-dialogue.js"></script>
+<script src="vaultaris-local-remarks.js"></script>
+<script src="vaultaris-crowd.js"></script>
+<script src="vaultaris-learning.js"></script>
+<script src="vaultaris-shields.js"></script>
+<script src="vaultaris-bramble-shell.js"></script>
+<script src="vaultaris-buffs.js"></script>
 <script src="vaultaris-water-kits.js"></script>
 <script src="vaultaris-water-behaviors.js"></script>
 <script src="vaultaris-level-nav.js"></script>
 <script src="vaultaris-almanac-art.js"></script>
 <script src="vaultaris-loading.js"></script>
+<script src="vaultaris-streaming.js"></script>
+  <script src="vaultaris-trees.js"></script>
+<script src="vaultaris-decks.js"></script>
+<script src="vaultaris-progression.js"></script>
+<script src="vaultaris-hero-rules.js"></script>
+<script src="vaultaris-world-art.js"></script>
+<script src="vaultaris-encounter-reveal.js"></script>
 <script src="vaultaris-control.js"></script>
 <script src="vaultaris-bosses.js"></script>
 <script src="vaultaris-animated-art.js"></script>
+<script src="vaultaris-action-art.js"></script>
+<script src="vaultaris-encounters.js"></script>
+<script src="vaultaris-map-return.js"></script>
+<script src="vaultaris-board-layout.js"></script>
+<script src="vaultaris-walkthrough.js"></script>
 <script src="vaultaris-boss-effects.js"></script>
 <script src="vaultaris-enemy-parry.js"></script>
+<script src="vaultaris-deflection.js"></script>
+<script src="vaultaris-combat-hud.js"></script>
+<script src="vaultaris-typography.js"></script>
+<script src="vaultaris-button-audit.js"></script>
 </head>
 <body>
 
@@ -178,11 +202,91 @@
         }
 
         //Initialization
+        VaultarisTypography.install();
+        VaultarisCrowd.install(gdjs.projectData);
+        VaultarisShields.install(gdjs.projectData);
+        VaultarisBrambleShell.install(gdjs.projectData);
+        VaultarisBuffs.install(gdjs.projectData);
+        VaultarisHeroRules.install();
+        VaultarisTrees.install();
+        VaultarisDecks.install();
+        VaultarisEncounterReveal.install(gdjs.projectData);
+        VaultarisStreaming.install();
         VaultarisLoading.install();
         const battleStep=gdjs.BattleCode.func;
-        gdjs.BattleCode.func=function(scene){battleStep(scene);VaultarisEnemyParry.update(scene);VaultarisBossEffects.battle(scene);};
+        gdjs.BattleCode.func=function(scene){
+          if(scene.getVariables().get('BattleState').getAsString()==='BattleSetup'&&!scene.__vaBuffSetup){
+            VaultarisBuffs.reset(scene);scene.__vaBuffSetup=true;
+          }
+          VaultarisBuffs.insanity(scene);
+          if(scene.__learning&&VaultarisLearning.render(scene)){
+            VaultarisBoardLayout.update(scene);
+            return;
+          }
+          if(VaultarisCombatHud.settings(scene))return;
+          VaultarisHeroRules.beforeBattle(scene);
+          if(!VaultarisCombatHud.update(scene))battleStep(scene);
+          VaultarisCombatHud.defeat(scene);
+          VaultarisBoardLayout.update(scene);
+          VaultarisLearning.afterBattle(scene);
+          VaultarisEnemyParry.update(scene);VaultarisBossEffects.battle(scene);
+          VaultarisHeroRules.battle(scene);VaultarisFootprintIndicators.update(scene);VaultarisWorldArt.update(scene,true);
+          VaultarisBrambleShell.update(scene);
+          VaultarisDeflection.update(scene);
+          VaultarisLearning.beforeBattle(scene);
+        };
+        const characterMenuStep=gdjs.CharacterMenuCode.func;
+        gdjs.CharacterMenuCode.func=function(scene){
+          if(!scene.__learningMenuInitialized){
+            scene.__learningMenuInitialized=true;
+            characterMenuStep(scene);
+          }
+          VaultarisWalkthrough.run(scene,()=>{characterMenuStep(scene);VaultarisLearning.menuLock(scene);});
+        };
+        const skillManagerStep=gdjs.SkillManagerCode.func;
+        gdjs.SkillManagerCode.func=function(scene){
+          if(!VaultarisLearning.skillsUnlocked(scene.getGame().getVariables())){
+            scene.getGame().getSceneStack().replace('CharacterMenu',false);return;
+          }
+          VaultarisWalkthrough.run(scene,()=>skillManagerStep(scene));
+        };
+        const insightStep=gdjs.InsightStatusCode.func;
+        gdjs.InsightStatusCode.func=scene=>VaultarisWalkthrough.run(scene,()=>insightStep(scene));
         const adventureStep=gdjs.AdventureCode.func;
-        gdjs.AdventureCode.func=function(scene){adventureStep(scene);VaultarisBossEffects.adventure(scene);};
+        gdjs.AdventureCode.func=function(scene){
+          if(scene.__learning){VaultarisLearning.render(scene);return;}
+          if(!scene.__bossReturnChecked){
+            scene.__bossReturnChecked=true;
+            const restored=VaultarisEncounters.repairBossReturns(scene.getGame());
+            if(restored.length){
+              // Preserve the rest of the saved game when repairing old bypasses.
+              const storage=gdjs.evtTools.storage;
+              try{
+                storage.loadJSONFileFromStorage('DarkTacticalSave');
+                const key='dark_tactical_save_1',file='DarkTacticalSave';
+                if(storage.elementExistsInJSONFile(file,key)){
+                  const holder=new gdjs.Variable();
+                  storage.readStringFromJSONFile(file,key,scene,holder);
+                  const save=JSON.parse(holder.getAsString());
+                  if(Array.isArray(save.DefeatedEnemies)){
+                    const keys=new Set(restored);
+                    save.DefeatedEnemies=save.DefeatedEnemies.filter(k=>!keys.has(k));
+                    storage.writeStringInJSONFile(file,key,JSON.stringify(save));
+                  }
+                }
+              }catch(e){console.warn('Could not persist boss return repair',e);}
+              finally{storage.unloadJSONFile('DarkTacticalSave');}
+            }
+          }
+          adventureStep(scene);
+          if(scene.getVariables().get('AdvMapLoaded').getAsBoolean()&&
+             !scene.getVariables().get('AdvMoving').getAsBoolean())
+            gdjs.AdventureCode.userFunc0x35edbd0(scene,VaultarisEncounters.candidates(scene));
+          VaultarisEncounterReveal.update(scene);VaultarisBossEffects.adventure(scene);
+          if(VaultarisLearning.checkpoint(scene))return;
+          VaultarisTrees.update(scene);VaultarisWorldArt.update(scene,false);VaultarisStreaming.background(scene.getGame());
+        };
+        VaultarisButtonAudit.install();
         var game = new gdjs.RuntimeGame(gdjs.projectData, gdjs.runtimeGameOptions);
         VaultarisExportUi.primeButtonTextures(game);
         if (new URLSearchParams(location.search).has('test')) window.__vaultarisGame = game;
@@ -195,7 +299,7 @@
 
         //Load all assets and start the game
         game.loadAllAssets(function() {
-            game.startGameLoop();
+            VaultarisTypography.ready.then(()=>game.startGameLoop());
         });
     })();
 

@@ -1257,7 +1257,7 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
     } catch (eD) {}
     return 0;
   };
-  VC.effectiveCost = function (id) { return Math.max(0, VC.costOf(id) - VC.discountFor(id)); };
+  VC.effectiveCost = function (id) { return VaultarisBuffs.cost(runtimeScene,Math.max(0, VC.costOf(id) - VC.discountFor(id))); };
   VC.costOf = function (id) { const f = VC.fusionOf(id); return f ? f.ChargePoints : 1; };
   VC.energyCostOf = function (id) {
     const f = VC.fusionOf(id);
@@ -1377,11 +1377,14 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
     const oy = plan ? plan.originY : c.hy;
     if (aspect.tag === 'Movement') {
       const rule = VC.effMoveRule(aspect.compId || id);
-      if (rule === 'step1') {
+      if (rule === 'step1' || (VaultarisBuffs.crouched(runtimeScene)&&['straight2','straight3'].includes(rule))) {
         const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
         for (let i = 0; i < dirs.length; i++) {
-          const x = ox + dirs[i][0], y = oy + dirs[i][1];
-          if (inB(x, y) && !blockedAt(x, y) && !enemyAt(x, y) && !propAt(x, y)) push(x, y);
+          for(let step=1;step<=(VaultarisBuffs.crouched(runtimeScene)?2:1);step++){
+            const x=ox+dirs[i][0]*step,y=oy+dirs[i][1]*step;
+            if(!inB(x,y)||blockedAt(x,y)||enemyAt(x,y)||propAt(x,y))break;
+            push(x,y);
+          }
         }
       } else if (rule === 'straight2') {
         const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -1403,8 +1406,11 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
       } else if (rule === 'diag1') {
         const dirs = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
         for (let i = 0; i < dirs.length; i++) {
-          const x = ox + dirs[i][0], y = oy + dirs[i][1];
-          if (inB(x, y) && !blockedAt(x, y) && !enemyAt(x, y) && !propAt(x, y)) push(x, y);
+          for(let step=1;step<=(VaultarisBuffs.crouched(runtimeScene)?2:1);step++){
+            const x=ox+dirs[i][0]*step,y=oy+dirs[i][1]*step;
+            if(!inB(x,y)||blockedAt(x,y)||enemyAt(x,y)||propAt(x,y))break;
+            push(x,y);
+          }
         }
       }
     } else if (aspect.tag === 'Attack') {
@@ -1552,7 +1558,7 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
     const effCost = VC.effectiveCost(plan.skillId);
     if (fus || VC.discountFor(plan.skillId) > 0) {
       const heroesNow = runtimeScene.getObjects('HeroToken');
-      const energyNow = heroesNow.length ? Math.round(heroesNow[0].getVariables().get('Energy').getAsNumber()) : 0;
+      const energyNow = heroesNow.length ? heroesNow[0].getVariables().get('Energy').getAsNumber() : 0;
       if (energyNow < effCost) return 'Need ' + effCost + ' Confidence';
       return 'Commit (' + effCost + ' Confidence)';
     }
@@ -1585,11 +1591,11 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
     const propPick = firstPickOfTag('Prop');
     const chargePoints = VC.costOf(id);
     const discount = VC.discountFor(id);
-    const effCharge = Math.max(0, chargePoints - discount);
-    const singleCost = Math.max(0, 1 - discount);
+    const effCharge = VaultarisBuffs.cost(runtimeScene, Math.max(0, chargePoints - discount));
+    const singleCost = VaultarisBuffs.cost(runtimeScene, Math.max(0, 1 - discount));
     if (fus || discount > 0) {
       const heroesNow = runtimeScene.getObjects('HeroToken');
-      const energyNow = heroesNow.length ? Math.round(heroesNow[0].getVariables().get('Energy').getAsNumber()) : 0;
+      const energyNow = heroesNow.length ? heroesNow[0].getVariables().get('Energy').getAsNumber() : 0;
       if (energyNow < effCharge) {
         try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Not enough Confidence (need ' + effCharge + ', have ' + energyNow + ')'); } catch (eGate) {}
         return false;
@@ -1667,7 +1673,7 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
     const hv = c.hero ? c.hero.getVariables() : null;
     const sourceIds = fus ? fus.ActionIds.filter((v, ix, arr) => arr.indexOf(v) === ix) : [id];
     if (hv) {
-      const energy = Math.round(hv.get('Energy').getAsNumber());
+      const energy = hv.get('Energy').getAsNumber();
       hv.get('Energy').setNumber(Math.max(0, energy - (fus ? effCharge : singleCost)));
       try {
         const sdefs = gv.get('SkillDefinitions');
@@ -1685,6 +1691,8 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
         }
       } catch (eU) {}
       if (hasBuff && (id === 'skill_curl_up' || id === 'skill_cornerstone' || sourceIds.indexOf('skill_curl_up') >= 0 || sourceIds.indexOf('skill_cornerstone') >= 0)) hv.get('Defended').setBoolean(true);
+      if(hasBuff){const ids=plan.aspects.filter(a=>a.tag==='Buff').map(a=>a.compId||id);
+        VaultarisShields.apply(runtimeScene,ids);VaultarisBuffs.apply(runtimeScene,ids);}
       try {
         const heroIdP = gv.get('SelectedHeroId').getAsString();
         const pdef = VC.specDefOf(heroIdP);
@@ -1694,7 +1702,7 @@ gdjs.BattleCode.userFunc0x3913b48 = function GDJSInlineCode(runtimeScene) {
           else if (pdef.PerkId === 'bully_first_adjacent_attack' && hasAttack) {
             let adjacent = false;
             for (let ai = 0; ai < plan.aspects.length; ai++) { const asp2 = plan.aspects[ai]; if (asp2.tag === 'Attack' && VC.rangeOf(asp2.compId || id) <= 1) { adjacent = true; break; } }
-            if (adjacent) { const curE = Math.round(hv.get('Energy').getAsNumber()); const maxE = Math.round(hv.get('MaxEnergy').getAsNumber()) || 10; hv.get('Energy').setNumber(Math.min(maxE, curE + 1)); VC.markPerkUsed(); pmsg = pdef.PerkName + ': +1 Confidence'; }
+            if (adjacent) { const curE = hv.get('Energy').getAsNumber(); const maxE = Math.round(hv.get('MaxEnergy').getAsNumber()) || 10; hv.get('Energy').setNumber(Math.min(maxE, curE + 1)); VC.markPerkUsed(); pmsg = pdef.PerkName + ': +1 Confidence'; }
           }
           if (pmsg) { try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText(pmsg); } catch (ePM) {} }
         }
@@ -1902,8 +1910,8 @@ gdjs.BattleCode.userFunc0x3913b48(runtimeScene);
     const eAgiE = effS8(eAgi, -(sv.get('EnemyDebuffAgi').getAsNumber() || 0) + (sv.get('EnemyAgiMod').getAsNumber() || 0));
     const eSpdE = effS8(eSpd, sv.get('EnemySpdMod').getAsNumber() || 0);
     const pAgiE = effS8(gv.get('StatusAgility').getAsNumber(), sv.get('PlayerAgiMod').getAsNumber() || 0);
-    const pSpdE = effS8(gv.get('StatusSpeed').getAsNumber(), sv.get('PlayerSpdMod').getAsNumber() || 0);
-    const pParE = effS8(gv.get('StatusParry').getAsNumber(), 0);
+    const pSpdE = effS8(gv.get('StatusSpeed').getAsNumber(), sv.get('PlayerSpdMod').getAsNumber() || 0)*VaultarisBuffs.speedMultiplier(runtimeScene,gv);
+    const pParE = effS8(VaultarisHeroRules.parry(gv,runtimeScene), 0);
     const tagAgi = eAgiE > pAgiE ? ' (Agile)' : '';
     const tagSpd = eSpdE > pSpdE ? ' (Fast)' : '';
     const tagPar = (sv.get('EnemyParCharge').getAsNumber() || 0) >= pParE - 1e-9 ? ' (Deflecting)' : '';
@@ -3120,45 +3128,28 @@ gdjs.BattleCode.eventsList8(runtimeScene);} //End of subevents
     // 8I-2A: Unstoppable charge pending — only Commit Charge is permitted; preserve the charge.
     if (heroes.length > 0 && heroes[0].getVariables().get('ChargeActive').getAsBoolean() && heroes[0].getVariables().get('ChargeClass').getAsString() === 'Unstoppable') {
       try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Commit Flailing Punch!'); } catch (eC) {}
-    } else if (heroes.length > 0 && foes.length > 0 && Math.round(heroes[0].getVariables().get('Energy').getAsNumber()) <= 0) {
+    } else if (heroes.length > 0 && foes.length > 0 && (VaultarisBuffs.insanity(runtimeScene)||(heroes[0].getVariables().get('Energy').getAsNumber() <= 0 && runtimeScene.__vaDesperateGo))) {
+      runtimeScene.__vaDesperateGo = false;
       const hero = heroes[0];
       const hv = hero.getVariables();
       const hx = Math.round(hv.get('GX').getAsNumber());
       const hy = Math.round(hv.get('GY').getAsNumber());
-      let ex = hx, ey = hy, best = Infinity;
-      for (const f of foes) {
-        const fv = f.getVariables();
-        const gx = Math.round(fv.get('GX').getAsNumber());
-        const gy = Math.round(fv.get('GY').getAsNumber());
-        const d = Math.max(Math.abs(gx - hx), Math.abs(gy - hy));
-        if (d < best) { best = d; ex = gx; ey = gy; }
-      }
-      const atkType = sv.get('WeaponAttackType').getAsString();
-      const range = Math.round(sv.get('WeaponAttackRange').getAsNumber());
+      const range = Math.max(1,Math.round(sv.get('WeaponAttackRange').getAsNumber())||1);
       const needLOS = sv.get('WeaponRequiresLOS').getAsBoolean();
-      const bc = Math.round(sv.get('BoardCols').getAsNumber());
-      const br = Math.round(sv.get('BoardRows').getAsNumber());
-      const dx = ex - hx, dy = ey - hy;
-      const man = Math.abs(dx) + Math.abs(dy);
-      const cheb = Math.max(Math.abs(dx), Math.abs(dy));
-      let legal = false;
-      if (atkType === 'Ranged') {
-        if (cheb >= 1 && (range <= 0 || cheb <= range)) {
-          legal = true;
-          if (needLOS && (dx === 0 || dy === 0)) {
-            for (const t of runtimeScene.getObjects('Tile')) {
-              const tv = t.getVariables();
-              if (!tv.get('Blocked').getAsBoolean()) continue;
-              const tx = Math.round(tv.get('GX').getAsNumber());
-              const ty = Math.round(tv.get('GY').getAsNumber());
-              if (dx === 0 && tx === hx && ty > Math.min(hy, ey) && ty < Math.max(hy, ey)) { legal = false; break; }
-              if (dy === 0 && ty === hy && tx > Math.min(hx, ex) && tx < Math.max(hx, ex)) { legal = false; break; }
-            }
-          }
-        }
-      } else if (man === 1) {
-        legal = true;
+      const bc = Math.round(sv.get('BoardCols').getAsNumber()), br = Math.round(sv.get('BoardRows').getAsNumber());
+      const blocked={};
+      for(const t of runtimeScene.getObjects('Tile')){
+        const v=t.getVariables();
+        if(v.get('Blocked').getAsBoolean())blocked[Math.round(v.get('GX').getAsNumber())+','+Math.round(v.get('GY').getAsNumber())]=true;
       }
+      let ex=hx,ey=hy,best=Infinity,legal=false;
+      for(const f of foes){
+        const v=f.getVariables(),x=Math.round(v.get('GX').getAsNumber()),y=Math.round(v.get('GY').getAsNumber());
+        const d=Math.max(Math.abs(x-hx),Math.abs(y-hy));
+        const can=VaultarisHeroRules.legalBasic({hx,hy,cols:bc,rows:br,blocked},x,y,range,needLOS);
+        if((can&&!legal)||(can===legal&&d<best)){ex=x;ey=y;best=d;legal=can;}
+      }
+      const dx=ex-hx,dy=ey-hy;
       const say = (msg) => { try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText(msg); } catch (eT) {} };
       const commit = (type, cx, cy, msg) => {
         sv.get('PlayerActionType').setString(type);
@@ -3173,7 +3164,26 @@ gdjs.BattleCode.eventsList8(runtimeScene);} //End of subevents
         sv.get('BattleState').setString('PlayerCommitted');
         say(msg);
       };
-      if (legal) {
+      if(VaultarisBuffs.insanity(runtimeScene)){
+        const cycle=VaultarisBuffs.state(runtimeScene).cycle;
+        let nx=hx,ny=hy;
+        if(cycle<3&&!legal){
+          const choices=[[1,0],[-1,0],[0,1],[0,-1]].map(([a,b])=>({x:hx+a,y:hy+b}))
+            .filter(p=>p.x>=0&&p.y>=0&&p.x<bc&&p.y<br&&!blocked[p.x+','+p.y]&&!(p.x===ex&&p.y===ey))
+            .sort((a,b)=>Math.max(Math.abs(a.x-ex),Math.abs(a.y-ey))-Math.max(Math.abs(b.x-ex),Math.abs(b.y-ey)));
+          if(choices.length){nx=choices[0].x;ny=choices[0].y;}
+        }
+        const hit=cycle<3&&VaultarisHeroRules.legalBasic({hx:nx,hy:ny,cols:bc,rows:br,blocked},ex,ey,range,needLOS);
+        if(hit){
+          sv.get('CommittedAttackId').setString(sv.get('ResolvedWeaponId').getAsString()||'weapon');
+          sv.get('CommittedAttackTX').setNumber(ex);sv.get('CommittedAttackTY').setNumber(ey);
+          sv.get('CommittedAttackOX').setNumber(nx);sv.get('CommittedAttackOY').setNumber(ny);
+          sv.get('CommittedAttackDir').setString(sv.get('LastMoveDirection').getAsString()||'Up');
+          sv.get('CommittedAffectedCells').fromJSObject([{X:ex,Y:ey,Valid:true}]);
+          sv.get('CommittedAffectedCount').setNumber(1);
+        }else{sv.get('CommittedAttackId').setString('');sv.get('CommittedAffectedCells').fromJSObject([]);}
+        commit(nx!==hx||ny!==hy?'Move':hit?'Attack':'Stay',nx,ny,cycle<3?'Insanity pursuit!':'Insanity hold!');
+      } else if (legal) {
         const atkId = sv.get('ResolvedWeaponId').getAsString() || 'weapon';
         sv.get('CommittedAttackId').setString(atkId);
         sv.get('CommittedAttackTX').setNumber(ex);
@@ -3677,7 +3687,7 @@ const gv = runtimeScene.getGame().getVariables();
   sv.get('EnergyGateMessage').setString('');
   if (objects.length > 0) {
     const hv = objects[0].getVariables();
-    const energy = Math.round(hv.get('Energy').getAsNumber());
+    const energy = hv.get('Energy').getAsNumber();
     // PART 8I-7D: Dominion cost replaces the flat 1 while the Hollow Sovereign is active.
     const sovActive = sv.get('SovActive').getAsBoolean();
     let cost = 1;
@@ -3693,6 +3703,7 @@ const gv = runtimeScene.getGame().getVariables();
       const fromMark = markSet[fx + ',' + fy] === true, toMark = markSet[tx2 + ',' + ty2] === true;
       cost = (fromMark || toMark) ? 2 : 1;
     }
+    cost=VaultarisBuffs.cost(runtimeScene,cost);
     if (energy < cost) {
       sv.get('ActionCommitted').setBoolean(false);
       sv.get('PlayerActionType').setString('');
@@ -4386,7 +4397,7 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
         const faceTo = (cx, cy) => { const dx = hx - cx, dy = hy - cy; if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) return [Math.sign(dx), 0]; if (dy !== 0) return [0, Math.sign(dy)]; return [0, 1]; };
         const shapeCellsW = (kind, cx, cy, fx, fy) => { const out = []; const add = (x, y) => { if (inB(x, y)) out.push({ X: x, Y: y }); }; if (kind === 'single') add(cx + fx, cy + fy); else if (kind === 'fan') { add(cx + fx, cy + fy); add(cx + fx - fy, cy + fy + fx); add(cx + fx + fy, cy + fy - fx); } else if (kind === 'fwdDiag') { add(cx + fx - fy, cy + fy + fx); add(cx + fx + fy, cy + fy - fx); } else if (kind === 'crossSelf' || kind === 'crossHero') { add(cx, cy - 1); add(cx - 1, cy); add(cx + 1, cy); add(cx, cy + 1); } else if (kind === 'diagSelf') { add(cx - 1, cy - 1); add(cx + 1, cy - 1); add(cx - 1, cy + 1); add(cx + 1, cy + 1); } else if (kind === 'plusHero') { add(cx, cy); add(cx, cy - 1); add(cx - 1, cy); add(cx + 1, cy); add(cx, cy + 1); } else if (kind === 'line2' || kind === 'line3') { const n = kind === 'line2' ? 2 : 3; for (let s = 1; s <= n; s++) { const x = cx + fx * s, y = cy + fy * s; if (!inB(x, y) || blockedW(x, y)) break; add(x, y); } } return out; };
         const stepDest = (kind, steps) => { let [fx, fy] = faceTo(ex, ey); if (kind === 'away' || kind === 'leap2') { fx = -fx; fy = -fy; } else if (kind === 'lateral' || kind === 'strafe') { const px2 = -fy, py2 = fx; const s1 = (hx - ex) * px2 + (hy - ey) * py2 >= 0 ? 1 : -1; fx = px2 * s1; fy = py2 * s1; } else if (kind === 'diagCW') { const tx2 = -fy, ty2 = fx; fx = tx2; fy = ty2; } else if (kind === 'shadow') { const px3 = Math.round(sv.get('WdPrevHeroX').getAsNumber()), py3 = Math.round(sv.get('WdPrevHeroY').getAsNumber()); if (px3 < 0) return [ex, ey]; let bestS = null, bestD = 1e9; for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = px3 + d[0], y = py3 + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const dd = Math.abs(x - ex) + Math.abs(y - ey); if (dd < bestD) { bestD = dd; bestS = [x, y]; } } return bestS || [ex, ey]; } else if (kind === 'none') return [ex, ey]; let cx = ex, cy = ey; for (let s = 0; s < steps; s++) { const nx = cx + fx, ny = cy + fy; if (!inB(nx, ny) || blockedW(nx, ny) || (nx === hx && ny === hy)) break; cx = nx; cy = ny; } return [cx, cy]; };
-        const applyDebuffW = (kind) => { if (kind === 'conf') { const c = Math.round(sv.get('Confidence').getAsNumber()); sv.get('Confidence').setNumber(Math.max(0, c - 1)); } else if (kind === 'spd') { sv.get('PlayerSpdMod').setNumber(-1); sv.get('PlayerSpdModTurns').setNumber(eid === 'enemy_grudgesailor' ? 2 : 1); } else if (kind === 'agi') { sv.get('PlayerAgiMod').setNumber(-1); sv.get('PlayerAgiModTurns').setNumber(2); } sv.get('WdEffect').setString(kind); };
+        const applyDebuffW = (kind) => { if(VaultarisBuffs.returnDebuff(runtimeScene,kind)){sv.get('WdEffect').setString('reflected '+kind);return;} if (kind === 'conf') { const c = Math.round(sv.get('Confidence').getAsNumber()); sv.get('Confidence').setNumber(Math.max(0, c - 1)); } else if (kind === 'spd') { sv.get('PlayerSpdMod').setNumber(-1); sv.get('PlayerSpdModTurns').setNumber(eid === 'enemy_grudgesailor' ? 2 : 1); } else if (kind === 'agi') { sv.get('PlayerAgiMod').setNumber(-1); sv.get('PlayerAgiModTurns').setNumber(2); } sv.get('WdEffect').setString(kind); };
         const heroIn = (cells) => cells.some(c => c.X === hx && c.Y === hy);
         try { const props = sv.get('WdProps').toJSObject() || []; const kept = []; for (const p of props) { p.Turns--; if (p.Turns > 0) kept.push(p); else { const tv = tileVars(p.X, p.Y); if (tv) { tv.get('Blocked').setBoolean(false); tv.get('AffectedMark').setBoolean(false); } } } sv.get('WdProps').fromJSObject(kept); } catch (eP) {}
         const chebW = Math.max(Math.abs(hx - ex), Math.abs(hy - ey));
@@ -4395,7 +4406,7 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
         const cdW = Math.round(foe.getVariables().get('AttackCooldown').getAsNumber());
         const pendingW = sv.get('WdChargePending').getAsBoolean();
         const readCells = () => { const arr = []; const v = sv.get('WdChargeCells'); for (let i = 0; i < v.getChildrenCount(); i++) { const c = v.getChildAt(i); arr.push({ X: Math.round(c.getChild('X').getAsNumber()), Y: Math.round(c.getChild('Y').getAsNumber()) }); } return arr; };
-        const normalW = () => { const dest = stepDest(K.move === 'awayOrToward' ? (chebW <= 1 ? 'away' : 'toward') : K.move, K.msteps || 1); const f2 = faceTo(dest[0], dest[1]); const cells = shapeCellsW(K.shape, dest[0], dest[1], f2[0], f2[1]); if (K.prop && (eid === 'enemy_netsnatcher' || eid === 'enemy_kelpstrangler')) { const propsNow = sv.get('WdProps').toJSObject() || []; const mine = propsNow.filter(p => p.Kind === K.prop).length; const maxP = eid === 'enemy_kelpstrangler' ? 2 : 1; if (mine < maxP) { for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = ex + d[0], y = ey + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const tv = tileVars(x, y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: x, Y: y, Turns: K.propTurns, Kind: K.prop }); sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, [{ X: x, Y: y }], '', nm + ' places a ' + K.prop + '!'); return; } } } } if (K.control && chebW <= 2 && alignedW) { const f3 = faceTo(ex, ey); const tx3 = hx - f3[0], ty3 = hy - f3[1]; if (VaultarisControl.destination(hx,hy,-f3[0],-f3[1],1,bc,br,blockedW)) { hero.getVariables().get('GX').setNumber(tx3); hero.getVariables().get('GY').setNumber(ty3); commitW('Stay', ex, ey, [{ X: hx, Y: hy }], '', nm + ' pulls you!'); return; } } if (K.debuff && cells.length && heroIn(cells)) { applyDebuffW(K.debuff); commitW('Stay', dest[0], dest[1], cells, '', nm + ' marks you with a debuff!'); return; } if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(1); if (cells.length && heroIn(cells)) commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' intends to strike (' + cells[0].X + ',' + cells[0].Y + ')'); else commitW(dest[0] === ex && dest[1] === ey ? 'Stay' : 'Move', dest[0], dest[1], [], '', nm + ' intends move (' + dest[0] + ',' + dest[1] + ')'); };
+        const normalW = () => { const dest = stepDest(K.move === 'awayOrToward' ? (chebW <= 1 ? 'away' : 'toward') : K.move, K.msteps || 1); const f2 = faceTo(dest[0], dest[1]); const cells = shapeCellsW(K.shape, dest[0], dest[1], f2[0], f2[1]); if (K.prop && (eid === 'enemy_netsnatcher' || eid === 'enemy_kelpstrangler')) { const propsNow = sv.get('WdProps').toJSObject() || []; const mine = propsNow.filter(p => p.Kind === K.prop).length; const maxP = eid === 'enemy_kelpstrangler' ? 2 : 1; if (mine < maxP) { for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = ex + d[0], y = ey + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const tv = tileVars(x, y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: x, Y: y, Turns: K.propTurns, Kind: K.prop }); sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, [{ X: x, Y: y }], '', nm + ' places a ' + K.prop + '!'); return; } } } } if (K.control && chebW <= 2 && alignedW) { const f3 = faceTo(ex, ey); const tx3 = hx - f3[0], ty3 = hy - f3[1]; if (VaultarisControl.destination(hx,hy,-f3[0],-f3[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f3[0],-f3[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx3); hero.getVariables().get('GY').setNumber(ty3);} commitW('Stay', ex, ey, [{ X: hx, Y: hy }], '', nm + ' pulls you!'); return; } } if (K.debuff && cells.length && heroIn(cells)) { applyDebuffW(K.debuff); commitW('Stay', dest[0], dest[1], cells, '', nm + ' marks you with a debuff!'); return; } if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(1); if (cells.length && heroIn(cells)) commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' intends to strike (' + cells[0].X + ',' + cells[0].Y + ')'); else commitW(dest[0] === ex && dest[1] === ey ? 'Stay' : 'Move', dest[0], dest[1], [], '', nm + ' intends move (' + dest[0] + ',' + dest[1] + ')'); };
         if (pendingW) {
           const locked = readCells(); const ldx = Math.round(sv.get('WdChargeDestX').getAsNumber()), ldy = Math.round(sv.get('WdChargeDestY').getAsNumber());
           let cancelW = false;
@@ -4405,11 +4416,11 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
           else {
             foe.getVariables().get('AttackCooldown').setNumber(1);
             let dest = [ldx, ldy]; if (ldx === -1) dest = [ex, ey]; else { let cx = ex, cy = ey; const sx2 = Math.sign(ldx - ex), sy2 = Math.sign(ldy - ey); let guard = 0; while ((cx !== ldx || cy !== ldy) && guard++ < 8) { const nx = cx + sx2, ny = cy + sy2; if (!inB(nx, ny) || blockedW(nx, ny) || (nx === hx && ny === hy)) break; cx = nx; cy = ny; } dest = [cx, cy]; }
-            if (K.prop && !K.debuff) { const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === hx && c.Y === hy) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
+            if (K.prop && !K.debuff) { const ownerW=VaultarisBuffs.propOwner(runtimeScene,heroIn(locked)); const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === hx && c.Y === hy) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop, Owner:ownerW }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
             else if (K.debuff && !K.prop) { if (heroIn(locked)) applyDebuffW(K.debuff); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' drains its marked target!'); }
-            else if (K.prop && K.debuff) { const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (c.X === hx && c.Y === hy) { applyDebuffW(K.debuff); continue; } if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
-            else if (K.control && !K.attackAfter) { const f4 = faceTo(ex, ey); const tx4 = hx - f4[0], ty4 = hy - f4[1]; if (heroIn(locked) && VaultarisControl.destination(hx,hy,-f4[0],-f4[1],1,bc,br,blockedW)) { hero.getVariables().get('GX').setNumber(tx4); hero.getVariables().get('GY').setNumber(ty4); } commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' pulls!'); }
-            else { const f5 = faceTo(dest[0], dest[1]); const cells = (K.cshape === 'hist1' || K.cshape === 'hist2' || K.cshape === 'crossHero' || K.cshape === 'plusHero' || K.cshape === 'altTide') ? locked : shapeCellsW(K.cshape, dest[0], dest[1], f5[0], f5[1]); if (K.control && heroIn(locked)) { const f6 = faceTo(ex, ey); const tx6 = hx - f6[0], ty6 = hy - f6[1]; if (VaultarisControl.destination(hx,hy,-f6[0],-f6[1],1,bc,br,blockedW)) { hero.getVariables().get('GX').setNumber(tx6); hero.getVariables().get('GY').setNumber(ty6); } } commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' ' + K.charge + '!'); }
+            else if (K.prop && K.debuff) { const ownerW=VaultarisBuffs.propOwner(runtimeScene,heroIn(locked)); const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (c.X === hx && c.Y === hy) { applyDebuffW(K.debuff); continue; } if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop, Owner:ownerW }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
+            else if (K.control && !K.attackAfter) { const f4 = faceTo(ex, ey); const tx4 = hx - f4[0], ty4 = hy - f4[1]; if (heroIn(locked) && VaultarisControl.destination(hx,hy,-f4[0],-f4[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f4[0],-f4[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx4); hero.getVariables().get('GY').setNumber(ty4);} } commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' pulls!'); }
+            else { const f5 = faceTo(dest[0], dest[1]); const cells = locked.length ? locked : shapeCellsW(K.cshape, dest[0], dest[1], f5[0], f5[1]); if (K.control && heroIn(locked)) { const f6 = faceTo(ex, ey); const tx6 = hx - f6[0], ty6 = hy - f6[1]; if (VaultarisControl.destination(hx,hy,-f6[0],-f6[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f6[0],-f6[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx6); hero.getVariables().get('GY').setNumber(ty6);} } } commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' ' + K.charge + '!'); }
             if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(0);
           }
         } else if (cdW > 0) { foe.getVariables().get('AttackCooldown').setNumber(cdW - 1); normalW(); }
@@ -4983,7 +4994,7 @@ elseEventsChainSatisfied = true;
         if (heroes.length > 0) {
           const hv = heroes[0].getVariables();
           const max = Math.round(hv.get('MaxEnergy').getAsNumber());
-          const cur = Math.round(hv.get('Energy').getAsNumber());
+          const cur = hv.get('Energy').getAsNumber();
           hv.get('Energy').setNumber(max > 0 ? Math.min(max, cur + 2) : cur + 2);
         }
       }
@@ -5007,7 +5018,7 @@ gdjs.BattleCode.userFunc0x35edbd0(runtimeScene);
   const hid2 = gv.get('SelectedHeroId').getAsString();
   let buffId2 = '';
   let buffName2 = '';
-  const cost = 1;
+  const cost = VaultarisBuffs.cost(runtimeScene,1);
   let duration = 0;
   let effectKind = '';
   let restore = 0;
@@ -5038,7 +5049,7 @@ gdjs.BattleCode.userFunc0x35edbd0(runtimeScene);
   if (heroes.length > 0 && buffId2 !== '') {
     const hv = heroes[0].getVariables();
     const max = Math.round(hv.get('MaxEnergy').getAsNumber());
-    const energy = Math.round(hv.get('Energy').getAsNumber());
+    const energy = hv.get('Energy').getAsNumber();
     hv.get('Energy').setNumber(Math.max(0, energy - cost));
     try {
       let mb = -1;
@@ -5054,7 +5065,7 @@ gdjs.BattleCode.userFunc0x35edbd0(runtimeScene);
       }
     } catch (eU2) {}
     if (effectKind === 'restore_confidence' && restore > 0) {
-      const after = Math.round(hv.get('Energy').getAsNumber());
+      const after = hv.get('Energy').getAsNumber();
       hv.get('Energy').setNumber(max > 0 ? Math.min(max, after + restore) : after + restore);
       hv.get('BuffActive').setBoolean(false);
       hv.get('BuffId').setString('');
@@ -5182,6 +5193,10 @@ elseEventsChainSatisfied = true;
     const pick = ties[Math.floor(Math.random() * ties.length)];
     fv.get('GX').setNumber(pick.x);
     fv.get('GY').setNumber(pick.y);
+    // Teleport the native token too, before any effects read its position.
+    const ts = sv.get('TileSize').getAsNumber();
+    foe.setPosition(sv.get('OriginX').getAsNumber() + (pick.x + .5) * ts - foe.getWidth() / 2,
+      sv.get('OriginY').getAsNumber() + (pick.y + .5) * ts - foe.getHeight() / 2);
     sv.get('PresEX0').setNumber(pick.x); sv.get('PresEY0').setNumber(pick.y);
     sv.get('PresEX1').setNumber(pick.x); sv.get('PresEY1').setNumber(pick.y);
     const newList = list.concat([{ GX: pick.x, GY: pick.y }]);
@@ -5631,7 +5646,7 @@ gdjs.BattleCode.userFunc0x3381820(runtimeScene);
   const eAgi = effStat(sv.get('EnemyAgility').getAsNumber() || gv.get('EnemyAgility').getAsNumber(), -(sv.get('EnemyDebuffAgi').getAsNumber() || 0) + (sv.get('EnemyAgiMod').getAsNumber() || 0));
   const ePar = effStat(sv.get('EnemyParry').getAsNumber() || gv.get('EnemyParry').getAsNumber(), 0);
   const pAgi = effStat(gv.get('StatusAgility').getAsNumber(), sv.get('PlayerAgiMod').getAsNumber() || 0);
-  const pPar = effStat(gv.get('StatusParry').getAsNumber(), 0);
+  const pPar = effStat(VaultarisHeroRules.parry(gv,runtimeScene), 0);
   // PAR deflection: a would-hit on a fully charged holder is deflected (charge resets to 0, holder survives).
   let parDeflectP = false, parDeflectE = false;
   if (pCount > 0) {
@@ -5644,25 +5659,10 @@ gdjs.BattleCode.userFunc0x3381820(runtimeScene);
   }
   sv.get('ParryDeflectedEnemy').setBoolean(parDeflectP);
   sv.get('ParryDeflectedPlayer').setBoolean(parDeflectE);
-  if (parDeflectP || parDeflectE) {
-    try {
-      const fl = runtimeScene.getObjects('ParryFloater')[0];
-      if (fl) {
-        const lines = ['Not today!', 'Nice try!', 'Clink!', 'Too slow!', 'Denied!'];
-        fl.getBehavior('Text').setText(lines[Math.floor(Math.random() * lines.length)]);
-        const holder = parDeflectP ? enemies[0] : heroes[0];
-        if (holder) {
-          const hv2 = holder.getVariables();
-          const tsF = sv.get('TileSize').getAsNumber() || 120;
-          const oxF = sv.get('OriginX').getAsNumber(), oyF = sv.get('OriginY').getAsNumber();
-          fl.setPosition(oxF + Math.round(hv2.get('GX').getAsNumber()) * tsF - 90, oyF + Math.round(hv2.get('GY').getAsNumber()) * tsF - 40);
-        }
-        fl.setOpacity(255);
-        fl.hide(false);
-        sv.get('ParryFloaterT').setNumber(1.4);
-      }
-    } catch (ePF) {}
-  }
+  if (parDeflectP) VaultarisDeflection.trigger(runtimeScene,'enemy');
+  if (parDeflectE) VaultarisDeflection.trigger(runtimeScene,'player');
+  if(eCount>0&&VaultarisBuffs.reflect(runtimeScene,pAgi,eAgi,true)){eCount=0;pCount++;}
+  VaultarisBuffs.witness(runtimeScene,eCells.length>0 && !!sv.get('EnemyAttackId').getAsString());
   // AGI priority on lethal hits only: a shell-absorbed player hit does not cancel the enemy strike.
   let pLethal = false;
   if (pCount > 0) {
@@ -5852,6 +5852,7 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
       } else if (hp.getAsNumber()>1) { hp.setNumber(hp.getAsNumber()-1); enemyHit=false; }
     }
   }
+  let brambleAbsorbed=false;
   if (enemyHit && !heroHit) {
     try {
       const foes = runtimeScene.getObjects('EnemyToken');
@@ -5878,11 +5879,12 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
               gv.get('InsightEXP').setNumber(expS);
             }
           } catch (eDS) {}
-          fev.get('ShellHitsLeft').setNumber(left - 1);
-          if (left === shellMax) { try { sv.get('ShieldJustBroke').setBoolean(true); } catch (eJB) {} }
-          if (left - 1 > 0) {
-            try { foe.setOpacity(180); } catch (eSO) {}
+          if (feid === 'enemy_brambleback') {
+            brambleAbsorbed=VaultarisBrambleShell.absorb(runtimeScene,foe);
             try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText("Brambleback's shell breaks!"); } catch (eSB) {}
+          } else {
+            fev.get('ShellHitsLeft').setNumber(left - 1);
+            if (left - 1 > 0) { try { foe.setOpacity(180); } catch (eSO) {} }
           }
         }
       }
@@ -5905,11 +5907,11 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
     } catch (eSS) {}
     return false;
   })();
-  const enemyHitAlive = enemyHit && !shellSurvived;
+  const enemyHitAlive = enemyHit && !shellSurvived && !brambleAbsorbed;
   const parryUp = sv.get('ParryDeflectedPlayer').getAsBoolean() && !terrHero;
     if (parryUp) {
       sv.get('ParryTriggered').setBoolean(true);
-      try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Parried!'); } catch (eP0) {}
+      try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Deflected!'); } catch (eP0) {}
     }
     const isMutual = sv.get('MutualDraw').getAsBoolean() && heroHit && enemyHitAlive && !terrHero && !terrEnemy;
     if (isMutual && !parryUp) {
@@ -5952,22 +5954,7 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
         const rX = Math.floor(Math.random() * (2 * vX + 1)) - vX;
         xpGain = Math.max(1, Math.floor(baseX) + rX);
       }
-      let curXP = (parseFloat(gv.get('HeroXP').getAsNumber()) || 0) + xpGain;
-      let lvlP = Math.max(1, Math.round(gv.get('HeroLevel').getAsNumber()) || 1);
-      let ptsP = Math.round(gv.get('StatusPoints').getAsNumber()) || 0;
-      let guardP = 0;
-      while (guardP < 200) {
-        const need = Math.max(1, Math.floor(3 * Math.pow(1.5, lvlP - 1)));
-        if (curXP < need) break;
-        curXP -= need;
-        lvlP += 1;
-        ptsP += 1;
-        guardP++;
-      }
-      gv.get('HeroXP').setNumber(curXP);
-      gv.get('HeroLevel').setNumber(lvlP);
-      gv.get('StatusPoints').setNumber(ptsP);
-      gv.get('XPNext').setNumber(Math.max(1, Math.floor(3 * Math.pow(1.5, lvlP - 1))));
+      VaultarisProgression.normalize(gv,xpGain);
     } catch (eXP) {}
     try {
       const eidV = gv.get('SnapEnemyId').getAsString() || '';
@@ -5998,7 +5985,7 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
         const al = gv.get('AlmanacUnlocked');
         let hasU = false;
         for (let i = 0; i < al.getChildrenCount(); i++) { if (al.getChildAt(i).getAsString() === seidU) { hasU = true; break; } }
-        if (!hasU) al.pushValue(seidU);
+        if (!hasU) { al.pushValue(seidU); VaultarisHeroRules.awardRegistration(gv); }
       }
     } catch (eU) {}
     try { const eidM = gv.get('SnapEnemyId').getAsString() || ''; let isMajorM = false; const dlM = gv.get('EnemyDefinitions'); for (let i = 0; i < dlM.getChildrenCount(); i++) { const dM = dlM.getChildAt(i); if (dM.hasChild('Id') && dM.getChild('Id').getAsString() === eidM) { isMajorM = dM.hasChild('Category') && dM.getChild('Category').getAsString() === 'major'; break; } } if (false && isMajorM) { const wM = gv.get('SkillStoneWeights'); const entriesM = []; for (let ci = 0; ci < wM.getChildrenCount(); ci++) { const catM = wM.getChildAt(ci); const catNameM = catM.getName ? catM.getName() : String(ci); for (let ii = 0; ii < catM.getChildrenCount(); ii++) { const idM = catM.getChildAt(ii); const idNameM = idM.getName ? idM.getName() : String(ii); const wtM = Math.round(idM.getAsNumber()); if (wtM > 0) entriesM.push({ cat: catNameM, id: idNameM, w: wtM }); } } if (entriesM.length) { let totM = 0; for (const eM of entriesM) totM += eM.w; let rollM = Math.random() * totM; let pickM = entriesM[0]; for (const eM of entriesM) { rollM -= eM.w; if (rollM <= 0) { pickM = eM; break; } } const stonesM = gv.get('SkillStones'); const curM = stonesM.hasChild(pickM.cat) && stonesM.getChild(pickM.cat).hasChild(pickM.id) ? Math.round(stonesM.getChild(pickM.cat).getChild(pickM.id).getAsNumber()) : 0; stonesM.getChild(pickM.cat).getChild(pickM.id).setNumber(curM + 1); try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Major defeated! A Skillstone was added to your inventory.'); } catch (eT) {} } } } catch (eM) {}
@@ -6481,6 +6468,7 @@ gdjs.BattleCode.userFunc0x5855620 = function GDJSInlineCode(runtimeScene) {
           InsightAllocP: Math.floor(gv.get('InsightAllocP').getAsNumber()) || 0,
           DiscoveredBehaviors: gv.get('DiscoveredBehaviors').toJSObject(),
           AlmanacUnlocked: gv.get('AlmanacUnlocked').toJSObject(),
+        EnemyVictoryCounts: gv.get('EnemyVictoryCounts').toJSObject(),
         DefeatedEnemies: gv.get('DefeatedEnemies').toJSObject(),
         TutorialProgress: gv.get('TutorialProgress').toJSObject(),
         TutorialEnabled: gv.get('TutorialEnabled').getAsBoolean(),
@@ -6548,9 +6536,9 @@ gdjs.BattleCode.eventsList39(runtimeScene);} //End of subevents
   if (heroes.length > 0) {
     const hv = heroes[0].getVariables();
     const max = Math.round(hv.get('MaxEnergy').getAsNumber());
-    const cur = Math.round(hv.get('Energy').getAsNumber());
+    const cur = hv.get('Energy').getAsNumber();
     if (max > 0) {
-      hv.get('Energy').setNumber(Math.max(0, cur - 1));
+      hv.get('Energy').setNumber(Math.max(0, cur - VaultarisBuffs.cost(runtimeScene,1)));
     }
   }
 };
@@ -6595,7 +6583,7 @@ gdjs.BattleCode.userFunc0x3b100e0(runtimeScene);
   // 8I-2D: clear the committed enemy fan footprint (freshly committed each attack). Token cadence/shell persist.
   runtimeScene.getVariables().get('CommittedEnemyAffectedCells').clearChildren();
   runtimeScene.getVariables().get('PlayerCellHitFlags').clearChildren();
-  for (const h of runtimeScene.getObjects('HeroToken')) { h.getVariables().get('Defended').setBoolean(false); }
+  for (const h of runtimeScene.getObjects('HeroToken')) { VaultarisShields.cleanup(h); }
   // 8I-2E-FIX: expire the spore only after its second-turn attack resolved (age>=1).
   // Spawn-turn spores (age 0) persist untouched; a committed cell is always consumed first.
   // The visual sync deletes the visual once SporeActive clears; TurnCleanup never erases a pending attack.
@@ -6653,9 +6641,10 @@ gdjs.BattleCode.userFunc0x3844408 = function GDJSInlineCode(runtimeScene) {
   const sv = runtimeScene.getVariables();
   const gv = runtimeScene.getGame().getVariables();
   const effS = (b, m) => { let v = (b || 0) + (m || 0); if (v <= 0) v = 0.8; return v; };
-  const pSpd = effS(gv.get('StatusSpeed').getAsNumber(), sv.get('PlayerSpdMod').getAsNumber() || 0);
+  VaultarisBuffs.cleanup(runtimeScene,sv.get('PlayerActionType').getAsString()==='Move'||Array.from({length:sv.get('CommittedAspects').getChildrenCount()},(_,i)=>sv.get('CommittedAspects').getChildAt(i).getChild('Tag').getAsString()).includes('Movement'));
+  const pSpd = effS(gv.get('StatusSpeed').getAsNumber(), sv.get('PlayerSpdMod').getAsNumber() || 0)*VaultarisBuffs.speedMultiplier(runtimeScene,gv);
   const eSpd = effS(sv.get('EnemySpeed').getAsNumber() || gv.get('EnemySpeed').getAsNumber(), sv.get('EnemySpdMod').getAsNumber() || 0);
-  const pPar = effS(gv.get('StatusParry').getAsNumber(), 0);
+  const pPar = effS(VaultarisHeroRules.parry(gv,runtimeScene), 0);
   const ePar = effS(sv.get('EnemyParry').getAsNumber() || gv.get('EnemyParry').getAsNumber(), 0);
   const gain = Math.max(0, pSpd - eSpd);
   if (gain > 0) {
@@ -6937,7 +6926,7 @@ gdjs.BattleCode.userFunc0x3805e78 = function GDJSInlineCode(runtimeScene) {
       const required = Math.round(hv.get('ChargeRequired').getAsNumber());
       const ready = same && (hv.get('ChargeReady').getAsBoolean() || (required > 0 && progress >= required));
       if (!same) {
-        const energy = Math.round(hv.get('Energy').getAsNumber());
+        const energy = hv.get('Energy').getAsNumber();
         if (energy < cost) {
           sv.get('EnergyGateBlocked').setBoolean(true);
           sv.get('EnergyGateMessage').setString('Not enough Confidence (need ' + cost + ', have ' + energy + ')');
@@ -7079,19 +7068,14 @@ gdjs.BattleCode.userFunc0x4730b08 = function GDJSInlineCode(runtimeScene) {
         finish('Out of range - charge held');
       } else if (!sameActorCharge) {
         // 8I-2A: Unstoppable initiation requires 2 Confidence (pays initiation + guarantees release).
-        if (defClass === 'Unstoppable' && Math.round(hv.get('Energy').getAsNumber()) < (def.hasChild('CP1Cost') ? Math.round(def.getChild('CP1Cost').getAsNumber()) : 1)) {
+        if (defClass === 'Unstoppable' && hv.get('Energy').getAsNumber() < (def.hasChild('CP1Cost') ? Math.round(def.getChild('CP1Cost').getAsNumber()) : 1)) {
           finish('Need 1 Confidence to start ' + name);
         } else {
         let cells = cellsFromVar(sv.get('AffectedCells'));
         // 8I-2A: Flailing Punch fan recomputed authoritatively from relative target coords.
         if (selId === 'skill_sucker_punch') {
-          cells = [];
-          const fdx = tx - hx, fdy = ty - hy;
-          if (Math.max(Math.abs(fdx), Math.abs(fdy)) === 1) {
-            cells.push({ X: tx, Y: ty });
-            if (fdx === 0 || fdy === 0) { cells.push({ X: tx - fdy, Y: ty + fdx }); cells.push({ X: tx + fdy, Y: ty - fdx }); }
-            else { cells.push({ X: tx - Math.sign(fdx), Y: ty }); cells.push({ X: tx, Y: ty - Math.sign(fdy) }); }
-          }
+          cells = VaultarisForcedCharge.attackCells(runtimeScene, selId, {x:tx,y:ty}, {x:hx,y:hy}, 'Up')
+            .map(c=>({X:c.x,Y:c.y}));
         }
         if (cells.length === 0) {
           finish('No target shape - pick a tile');
@@ -7164,7 +7148,7 @@ gdjs.BattleCode.userFunc0x4490030 = function GDJSInlineCode(runtimeScene, object
   const sid = hv.get('ChargeSkillId').getAsString();
   if (sid !== '') {
     // 8I-2A: initiation also costs 1 Confidence (release costs the second).
-    try { hv.get('Energy').setNumber(Math.max(0, Math.round(hv.get('Energy').getAsNumber()) - 1)); } catch (eE) {}
+    try { hv.get('Energy').setNumber(Math.max(0, hv.get('Energy').getAsNumber() - VaultarisBuffs.cost(runtimeScene,1))); } catch (eE) {}
     try {
       const gv = runtimeScene.getGame().getVariables();
       let m = -1;
@@ -7198,12 +7182,12 @@ gdjs.BattleCode.userFunc0x4490030(runtimeScene, objects);
   const sv = runtimeScene.getVariables();
   const gv = runtimeScene.getGame().getVariables();
   const atkId = sv.get('CommittedAttackId').getAsString();
-  const cost = 1;
+  const cost = VaultarisBuffs.cost(runtimeScene,1);
   if (atkId !== '') {
     const heroes = runtimeScene.getObjects('HeroToken');
     if (heroes.length > 0) {
       const hv = heroes[0].getVariables();
-      const energy = Math.round(hv.get('Energy').getAsNumber());
+      const energy = hv.get('Energy').getAsNumber();
       hv.get('Energy').setNumber(Math.max(0, energy - cost));
     }
   }
@@ -8400,8 +8384,21 @@ elseEventsChainSatisfied = true;
   const VC = runtimeScene.__vc;
   if (!VC) return;
   const sel = sv.get('AttackSelected').getAsString();
-  if (sel === '' || sel === 'weapon') { if (VC.plan) VC.resetPlan(); return; }
-  if (!VC.plan || VC.plan.skillId !== sel) { VC.startPlan(sel); }
+  const gv=runtimeScene.getGame().getVariables(), bid=VaultarisBuffs.buffId(gv);
+  const input=runtimeScene.getGame().getInputManager(), down=input.isMouseButtonPressed(0);
+  const uiState=runtimeScene.__vaBuffButton||(runtimeScene.__vaBuffButton={down:false});
+  const button=runtimeScene.getObjects('BtnBuffBg')[0]||runtimeScene.getObjects('BtnBuff')[0];
+  if(down && !uiState.down && button && globalThis.VaultarisExportUi.overButton(button,runtimeScene,input.getMouseX(),input.getMouseY()) &&
+     sv.get('BattleState').getAsString()==='PlayerPlanning' && !sv.get('ActionCommitted').getAsBoolean() &&
+     !sv.get('CombatSettingsOpen').getAsBoolean() && !sv.get('BossPopOpen').getAsBoolean() && bid && !VaultarisBuffs.passive(bid)) {
+    sv.get('AttackSelected').setString(sel===bid?'':bid);
+    sv.get('BuffSelected').setBoolean(false);
+  }
+  uiState.down=down;
+  if(bid && sv.get('AttackSelected').getAsString()===bid) sv.get('BuffSelected').setBoolean(false);
+  const selectedNow=sv.get('AttackSelected').getAsString();
+  if (selectedNow === '' || selectedNow === 'weapon') { if (VC.plan) VC.resetPlan(); return; }
+  if (!VC.plan || VC.plan.skillId !== selectedNow) { VC.startPlan(selectedNow); }
 };
 gdjs.BattleCode.eventsList60 = function(runtimeScene) {
 
@@ -8839,7 +8836,7 @@ isConditionTrue_0 = false;
 }
 if (isConditionTrue_0) {
 isConditionTrue_0 = false;
-{isConditionTrue_0 = (Math.abs(gdjs.BattleCode.localVariables[1].getFromIndex(0).getAsNumber()) + Math.abs(gdjs.BattleCode.localVariables[1].getFromIndex(1).getAsNumber()) == 1);
+{isConditionTrue_0 = (Math.max(Math.abs(gdjs.BattleCode.localVariables[1].getFromIndex(0).getAsNumber()), Math.abs(gdjs.BattleCode.localVariables[1].getFromIndex(1).getAsNumber())) >= 1 && Math.max(Math.abs(gdjs.BattleCode.localVariables[1].getFromIndex(0).getAsNumber()), Math.abs(gdjs.BattleCode.localVariables[1].getFromIndex(1).getAsNumber())) <= runtimeScene.getScene().getVariables().getFromIndex(330).getAsNumber());
 }
 }
 }
@@ -9221,7 +9218,7 @@ gdjs.BattleCode.userFunc0x27c5790 = function GDJSInlineCode(runtimeScene, object
   sv.get('EnergyGateMessage').setString('');
   if (objects.length > 0) {
     const hvS = objects[0].getVariables();
-    const energy = Math.round(hvS.get('Energy').getAsNumber());
+    const energy = hvS.get('Energy').getAsNumber();
     // PART 8I-7D: staying costs Dominion amounts (marked tile 2, safe tile 1), charged at commit.
     let stayCost = 1;
     if (sv.get('SovActive').getAsBoolean()) {
@@ -9234,6 +9231,7 @@ gdjs.BattleCode.userFunc0x27c5790 = function GDJSInlineCode(runtimeScene, object
       const fxS = Math.round(hvS.get('GX').getAsNumber()), fyS = Math.round(hvS.get('GY').getAsNumber());
       stayCost = markSetS[fxS + ',' + fyS] === true ? 2 : 1;
     }
+    stayCost=VaultarisBuffs.cost(runtimeScene,stayCost);
     if (energy < stayCost) {
       sv.get('ActionCommitted').setBoolean(false);
       sv.get('PlayerActionType').setString('');
@@ -9314,7 +9312,7 @@ gdjs.BattleCode.userFunc0x27bda50 = function GDJSInlineCode(runtimeScene) {
       }
     }
   }
-  const cost = 1;
+  const cost = VaultarisBuffs.cost(runtimeScene,1);
   const found = buffId !== '';
   if (!found) {
     sv.get('EnergyGateBlocked').setBoolean(true);
@@ -9322,7 +9320,7 @@ gdjs.BattleCode.userFunc0x27bda50 = function GDJSInlineCode(runtimeScene) {
   } else if (cost > 0) {
     const heroes = runtimeScene.getObjects('HeroToken');
     if (heroes.length > 0) {
-      const energy = Math.round(heroes[0].getVariables().get('Energy').getAsNumber());
+      const energy = heroes[0].getVariables().get('Energy').getAsNumber();
       if (energy < cost) {
         sv.get('EnergyGateBlocked').setBoolean(true);
         sv.get('EnergyGateMessage').setString('Not enough Confidence (need ' + cost + ', have ' + energy + ')');
@@ -9403,7 +9401,7 @@ gdjs.BattleCode.userFunc0x27a5c80 = function GDJSInlineCode(runtimeScene) {
     if (found && cost > 0) {
       const heroes = runtimeScene.getObjects('HeroToken');
       if (heroes.length > 0) {
-        const energy = Math.round(heroes[0].getVariables().get('Energy').getAsNumber());
+        const energy = heroes[0].getVariables().get('Energy').getAsNumber();
         if (energy < cost) {
           sv.get('EnergyGateBlocked').setBoolean(true);
           sv.get('EnergyGateMessage').setString('Not enough Confidence (need ' + cost + ', have ' + energy + ')');
@@ -9482,12 +9480,12 @@ gdjs.BattleCode.userFunc0x2770ac0 = function GDJSInlineCode(runtimeScene) {
   const sv = runtimeScene.getVariables();
   const gv = runtimeScene.getGame().getVariables();
   const atkId = sv.get('CommittedAttackId').getAsString();
-  const cost = 1;
+  const cost = VaultarisBuffs.cost(runtimeScene,1);
   if (atkId !== '') {
     const heroes = runtimeScene.getObjects('HeroToken');
     if (heroes.length > 0) {
       const hv = heroes[0].getVariables();
-      const energy = Math.round(hv.get('Energy').getAsNumber());
+      const energy = hv.get('Energy').getAsNumber();
       hv.get('Energy').setNumber(Math.max(0, energy - cost));
     }
     // Prompt 3.1: Basic Attack SPD spend / cooldown. Weapon ids match ResolvedWeaponId.
@@ -11654,11 +11652,8 @@ gdjs.BattleCode.localVariables.pop();
       const valid = x >= 0 && x < cols && y >= 0 && y < rows;
       cells.push({ X: x, Y: y, Valid: valid });
     };
-    if (Math.max(Math.abs(fdx), Math.abs(fdy)) === 1) {
-      push8(tx, ty);
-      if (fdx === 0 || fdy === 0) { push8(tx - fdy, ty + fdx); push8(tx + fdy, ty - fdx); }
-      else { push8(tx - Math.sign(fdx), ty); push8(tx, ty - Math.sign(fdy)); }
-    }
+    for (const c of VaultarisForcedCharge.attackCells(runtimeScene, atkSel, {x:tx,y:ty}, {x:hx0,y:hy0}, 'Up'))
+      push8(c.x,c.y);
   } else if (offs) {
     for (let i = 0; i < offs.getChildrenCount(); i++) {
       const o = offs.getChildAt(i);
@@ -11739,6 +11734,7 @@ gdjs.BattleCode.userFunc0x27ca6f8(runtimeScene);
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
   const resolve = (id) => {
+    if(VaultarisBuffs.passive(id))return false;
     const defs = gv.get('SkillDefinitions');
     for (let i = 0; i < defs.getChildrenCount(); i++) {
       const d = defs.getChildAt(i);
@@ -11895,7 +11891,8 @@ gdjs.BattleCode.userFunc0x276bd90(runtimeScene);
   sv.get('BtnAttackLabel').setString(atk || 'Attack');
   sv.get('BtnSkill1Label').setString(skillName(gv.get('EquippedSkill1Id').getAsString(), 'Skill 1'));
   sv.get('BtnSkill2Label').setString(skillName(gv.get('EquippedSkill2Id').getAsString(), 'Skill 2'));
-  sv.get('BtnBuffLabel').setString(buffName(bid));
+  const equippedBuff=VaultarisBuffs.buffId(gv);
+  sv.get('BtnBuffLabel').setString(equippedBuff ? (VaultarisBuffs.nameOf(gv,equippedBuff)||equippedBuff) : 'No Buff');
 };
 gdjs.BattleCode.eventsList93 = function(runtimeScene) {
 
@@ -12304,6 +12301,8 @@ gdjs.copyArray(runtimeScene.getObjects("EncounterLabel"), gdjs.BattleCode.GDEnco
     fv.get('GX').setNumber(corners[startIdx][0]);
     fv.get('GY').setNumber(corners[startIdx][1]);
     fv.get('CombatId').setString(eid);
+    f.setPosition(sv.get('OriginX').getAsNumber() + (corners[startIdx][0] + .5) * sv.get('TileSize').getAsNumber() - f.getWidth() / 2,
+      sv.get('OriginY').getAsNumber() + (corners[startIdx][1] + .5) * sv.get('TileSize').getAsNumber() - f.getHeight() / 2);
   }
   sv.get('TrapperKunai').fromJSObject([]);
   sv.get('TrapperXCells').fromJSObject([]);
@@ -15811,7 +15810,7 @@ gdjs.copyArray(runtimeScene.getObjects("DiedText"), gdjs.BattleCode.GDDiedTextOb
 }
 }
 {for(var i = 0, len = gdjs.BattleCode.GDBtnDiedRestartObjects1.length ;i < len;++i) {
-    gdjs.BattleCode.GDBtnDiedRestartObjects1[i].getBehavior("Text").setText("Restart Level");
+    gdjs.BattleCode.GDBtnDiedRestartObjects1[i].getBehavior("Text").setText("Respawn from latest checkpoint");
 }
 }
 }
@@ -17551,7 +17550,7 @@ gdjs.BattleCode.userFunc0x27d0f30 = function GDJSInlineCode(runtimeScene, object
   for (const o of objects) {
     try {
       const bh = o.getBehavior("Animation");
-      if (bh.getAnimationName() !== "Bear_Attack") bh.setAnimationName("Bear_Attack");
+      if (VaultarisActionArt.attack(runtimeScene,'enemy') && bh.getAnimationName() !== "Bear_Attack") bh.setAnimationName("Bear_Attack");
       const fl = o.getBehavior("Flippable");
       if (fl) fl.flipX(false);
       const sv = runtimeScene.getVariables();
@@ -17658,6 +17657,7 @@ if (isConditionTrue_0) {
         let anim = "Bear_Run_Front"; let flip = false;
         if (Math.abs(dx) >= Math.abs(dy)) { anim = "Bear_Run_Side"; flip = dx < 0; }
         else { anim = dy > 0 ? "Bear_Run_Front" : "Bear_Run_Back"; flip = false; }
+        if (!VaultarisActionArt.move(runtimeScene,'enemy')) anim = "Bear_Idle";
         const bh = o.getBehavior("Animation");
         if (bh.getAnimationName() !== anim) bh.setAnimationName(anim);
         const fl = o.getBehavior("Flippable");
@@ -17946,7 +17946,7 @@ gdjs.BattleCode.userFunc0x2829708 = function GDJSInlineCode(runtimeScene, object
       else if (cid.indexOf("boss_map_8e_0") === 0) pre = "Warden";
       else if (cid.indexOf("warden") >= 0) pre = "Warden";
       const bh = o.getBehavior("Animation");
-      if (bh.getAnimationName() !== pre + "_Attack") bh.setAnimationName(pre + "_Attack");
+      if (VaultarisActionArt.attack(runtimeScene,'enemy') && bh.getAnimationName() !== pre + "_Attack") bh.setAnimationName(pre + "_Attack");
       const fl = o.getBehavior("Flippable");
       if (fl) fl.flipX(false);
       const ts = sv.get("TileSize").getAsNumber() || 120;
@@ -18061,6 +18061,7 @@ if (isConditionTrue_0) {
         let anim = pre + "_Run_Front"; let flip = false;
         if (Math.abs(dx) >= Math.abs(dy)) { anim = pre + "_Run_Side"; flip = dx < 0; }
         else { anim = dy > 0 ? pre + "_Run_Front" : pre + "_Run_Back"; }
+        if (!VaultarisActionArt.move(runtimeScene,'enemy')) anim = pre + "_Idle";
         const bh = o.getBehavior("Animation");
         if (bh.getAnimationName() !== anim) bh.setAnimationName(anim);
         const fl = o.getBehavior("Flippable");
@@ -22618,6 +22619,10 @@ gdjs.BattleCode.userFunc0x32d5d00(runtimeScene);
   };
   for (const o of objs('CombatSettingsBg')) { try { o.hide(true); } catch (e) {} }
   const open = sv.get('CombatSettingsOpen').getAsBoolean();
+  if(!open){for(const n of ['BtnCombatSettingsHome','BtnCombatSettingsMenu','BtnCombatResetTut','BtnCombatSettingsClose','CombatSettingsTitle'])for(const o of objs(n))o.hide(true);}
+  if(!open)for(const o of objs('long_button')){
+    if(['BtnCombatSettingsHome','BtnCombatSettingsMenu','BtnCombatResetTut','BtnCombatSettingsClose'].includes(o.getVariables().get('Target').getAsString()))o.hide(true);
+  }
   const PW = Math.min(600, W - 32), PH = Math.min(460, H - 32);
   const PX = VL + (W - PW) / 2, PY = VT + (H - PH) / 2;
   const panel = first('SettingsPanelBat');
@@ -22898,7 +22903,7 @@ gdjs.BattleCode.userFunc0x3b2ef20 = function GDJSInlineCode(runtimeScene) {
       const ty = wpx > ts ? oy + gy * ts + ts - wpx : oy + gy * ts + ts / 2 - wpx / 2;
       const bh = o.getBehavior('Animation');
       const fl = o.getBehavior('Flippable');
-      if (!st.tween && (atk === 'Attack' || st.attackLatch) && (atkId !== '' || st.attackLatch) && bs === 'PresAttack' && phase === 'strike') {
+      if (!st.tween && VaultarisActionArt.attack(runtimeScene,'enemy')) {
         if (bh.getAnimationName() !== cfg.pre + '_Attack') bh.setAnimationName(cfg.pre + '_Attack');
         if (fl) fl.flipX(false);
         o.setX(tx); o.setY(ty);
@@ -22936,6 +22941,7 @@ gdjs.BattleCode.userFunc0x3b2ef20 = function GDJSInlineCode(runtimeScene) {
         let anim = cfg.pre + '_Run_Front'; let flip = false;
         if (Math.abs(dx) >= Math.abs(dy)) { anim = cfg.pre + '_Run_Side'; flip = dx < 0; }
         else { anim = dy > 0 ? cfg.pre + '_Run_Front' : cfg.pre + '_Run_Back'; }
+        if (!VaultarisActionArt.move(runtimeScene,'enemy')) anim = cfg.pre + '_Idle';
         if (bh.getAnimationName() !== anim) bh.setAnimationName(anim);
         if (fl) fl.flipX(flip);
       } else {
@@ -22956,7 +22962,7 @@ gdjs.BattleCode.userFunc0x3b2dd68 = function GDJSInlineCode(runtimeScene) {
     const et = runtimeScene.getObjects('EnergyText')[0];
     if (heroes.length && et) {
       const hv2 = heroes[0].getVariables();
-      const e2 = Math.round(hv2.get('Energy').getAsNumber());
+      const e2 = hv2.get('Energy').getAsNumber();
       const m2 = Math.round(hv2.get('MaxEnergy').getAsNumber());
       let suffix = '';
       const heroId2 = gv2.get('SelectedHeroId').getAsString();
@@ -23182,7 +23188,7 @@ gdjs.BattleCode.userFunc0x3401498 = function GDJSInlineCode(runtimeScene) {
           const tIdx = ch && ch.rid === plan.skillId ? ch.turnIdx : 0;
           const eff = VC7.effectiveCost(plan.skillId);
           const h = hero7();
-          const en = h ? Math.round(h.getVariables().get('Energy').getAsNumber()) : 0;
+          const en = h ? h.getVariables().get('Energy').getAsNumber() : 0;
           const turnTxt = 'Turn ' + (tIdx + 1) + '/' + info.turnCosts.length;
           if (en < eff) return 'Desperate (' + eff + ' Confidence) ' + turnTxt;
           return 'Commit (' + eff + ' Confidence) ' + turnTxt;
@@ -23209,7 +23215,7 @@ gdjs.BattleCode.userFunc0x3401498 = function GDJSInlineCode(runtimeScene) {
       const hv = h.getVariables();
       const tIdx = ch ? ch.turnIdx : 0;
       const eff = VC7.effectiveCost(id);
-      const energy = Math.round(hv.get('Energy').getAsNumber());
+      const energy = hv.get('Energy').getAsNumber();
       const desperate = energy < eff;
       if (tIdx < info.charged.length) {
         hv.get('Energy').setNumber(Math.max(0, energy - eff));
@@ -23249,7 +23255,7 @@ gdjs.BattleCode.userFunc0x3401498 = function GDJSInlineCode(runtimeScene) {
       const h = hero7();
       if (!h) return;
       const hv = h.getVariables();
-      const energy = Math.round(hv.get('Energy').getAsNumber());
+      const energy = hv.get('Energy').getAsNumber();
       if (!VC7.plan || VC7.plan.skillId !== ch.rid) {
         try { VC7.startPlan(ch.rid); } catch (e) { return; }
         try { sv7.get('AttackSelected').setString(ch.rid); } catch (e2) {}
@@ -23388,7 +23394,7 @@ gdjs.BattleCode.userFunc0x28fb530 = function GDJSInlineCode(runtimeScene) {
       const ch = chain8();
       const plan = VC8.plan;
       const tIdx = plan && plan.skillId === id && plan.turnIdx !== undefined ? plan.turnIdx : (ch && ch.rid === id ? ch.turnIdx : 0);
-      return VC8.turnCost8(id, Math.min(tIdx, sch.turns.length - 1), sch).eff;
+      return VaultarisBuffs.cost(runtimeScene,VC8.turnCost8(id, Math.min(tIdx, sch.turns.length - 1), sch).eff);
     };
     const origLabel8 = VC8.commitLabel.bind(VC8);
     VC8.commitLabel = function () {
@@ -23400,9 +23406,9 @@ gdjs.BattleCode.userFunc0x28fb530 = function GDJSInlineCode(runtimeScene) {
       if (!sch || !sch.ok) return origLabel8();
       if (plan.picks.length < plan.required.length) return 'Select a tile for its ' + plan.required[plan.picks.length].tag + ' aspect';
       const tIdx = plan.turnIdx || 0;
-      const eff = VC8.turnCost8(plan.skillId, tIdx, sch).eff;
+      const eff = VaultarisBuffs.cost(runtimeScene,VC8.turnCost8(plan.skillId, tIdx, sch).eff);
       const h = hero8();
-      const en = h ? Math.round(h.getVariables().get('Energy').getAsNumber()) : 0;
+      const en = h ? h.getVariables().get('Energy').getAsNumber() : 0;
       const turnTxt = 'Turn ' + (tIdx + 1) + '/' + sch.turns.length;
       if (en < eff) return (tIdx > 0 ? 'Desperate (' + eff + ' Confidence) ' : 'Need ' + eff + ' Confidence ') + turnTxt;
       return 'Commit (' + eff + ' Confidence) ' + turnTxt;
@@ -23425,8 +23431,9 @@ gdjs.BattleCode.userFunc0x28fb530 = function GDJSInlineCode(runtimeScene) {
       const h = hero8();
       if (!h) return false;
       const hv = h.getVariables();
-      const energy = Math.round(hv.get('Energy').getAsNumber());
-      const tc = VC8.turnCost8(id, tIdx, sch);
+      const energy = hv.get('Energy').getAsNumber();
+      const rawTc = VC8.turnCost8(id, tIdx, sch);
+      const tc = {...rawTc,eff:VaultarisBuffs.cost(runtimeScene,rawTc.eff)};
       const forcedCont = tIdx > 0;
       const chainDesperate = !!(ch && ch.desperate) || (forcedCont && energy < tc.eff);
       if (energy < tc.eff && !forcedCont) { say8('Not enough Confidence (need ' + tc.eff + ', have ' + energy + ')'); return false; }
@@ -23508,10 +23515,11 @@ gdjs.BattleCode.userFunc0x28fb530 = function GDJSInlineCode(runtimeScene) {
         for (const sid of turnCompIds) { let m = -1; for (let i = 0; i < sdefs.getChildrenCount(); i++) { const dd = sdefs.getChildAt(i); if (dd.hasChild('SkillId') && dd.getChild('SkillId').getAsString() === sid && dd.hasChild('MaxUses')) { m = Math.round(dd.getChild('MaxUses').getAsNumber()); break; } } if (m >= 0) { const cur = su.hasChild(sid) ? Math.round(su.getChild(sid).getAsNumber()) : m; su.getChild(sid).setNumber(Math.max(0, cur - 1)); } }
       } catch (eU8) {}
       if (hasBuff && (turnCompIds.indexOf('skill_curl_up') >= 0 || turnCompIds.indexOf('skill_cornerstone') >= 0)) hv.get('Defended').setBoolean(true);
+      if(hasBuff){VaultarisShields.apply(runtimeScene,turnCompIds);VaultarisBuffs.apply(runtimeScene,turnCompIds);}
       try {
         const heroIdP = gv8.get('SelectedHeroId').getAsString();
         const pdef = VC8.specDefOf(heroIdP);
-        if (pdef && !VC8.perkUsed() && pdef.PerkId === 'bully_first_adjacent_attack' && hasAttack) { let adjacent = false; for (let ai = 0; ai < plan.aspects.length; ai++) { const asp2 = plan.aspects[ai]; if (asp2.tag === 'Attack' && VC8.rangeOf(asp2.compId || id) <= 1) { adjacent = true; break; } } if (adjacent) { const curE = Math.round(hv.get('Energy').getAsNumber()); const maxE = Math.round(hv.get('MaxEnergy').getAsNumber()) || 10; hv.get('Energy').setNumber(Math.min(maxE, curE + 1)); VC8.markPerkUsed(); } }
+        if (pdef && !VC8.perkUsed() && pdef.PerkId === 'bully_first_adjacent_attack' && hasAttack) { let adjacent = false; for (let ai = 0; ai < plan.aspects.length; ai++) { const asp2 = plan.aspects[ai]; if (asp2.tag === 'Attack' && VC8.rangeOf(asp2.compId || id) <= 1) { adjacent = true; break; } } if (adjacent) { const curE = hv.get('Energy').getAsNumber(); const maxE = Math.round(hv.get('MaxEnergy').getAsNumber()) || 10; hv.get('Energy').setNumber(Math.min(maxE, curE + 1)); VC8.markPerkUsed(); } }
       } catch (eP8) {}
       try {
         const heroId = gv8.get('SelectedHeroId').getAsString();
@@ -23561,7 +23569,7 @@ gdjs.BattleCode.userFunc0x28fb530 = function GDJSInlineCode(runtimeScene) {
       const sch = VC8.scheduleOf8(ch.rid);
       if (!sch || !sch.ok) return;
       const tc = VC8.turnCost8(ch.rid, Math.min(ch.turnIdx, sch.turns.length - 1), sch);
-      const energy = Math.round(hv.get('Energy').getAsNumber());
+      const energy = hv.get('Energy').getAsNumber();
       const desperateNow = !!(ch.desperate || energy < tc.eff);
       if (!desperateNow) return;
       const plan = VC8.plan;
@@ -23628,7 +23636,7 @@ gdjs.BattleCode.userFunc0x58914c0 = function GDJSInlineCode(runtimeScene) {
       const bh = o.getBehavior('Animation');
       const fl = o.getBehavior('Flippable');
       const setAnim = (nm) => { if (bh.getAnimationName() !== nm) bh.setAnimationName(nm); };
-      if (!st.tween && (atk === 'Attack' || st.attackLatch) && (atkId !== '' || st.attackLatch) && bs === 'PresAttack' && phase === 'strike') {
+      if (!st.tween && VaultarisActionArt.attack(runtimeScene,'enemy')) {
         setAnim(cfg.pre + '_Attack_frame');
         if (fl) fl.flipX(false);
         o.setX(tx); o.setY(ty);
@@ -23645,7 +23653,7 @@ gdjs.BattleCode.userFunc0x58914c0 = function GDJSInlineCode(runtimeScene) {
         if (bh.hasAnimationEnded()) st.recoverLatch = false;
         continue;
       }
-      if (!st.tween && ((bs === 'PresAttack' && phase === 'windup') || bs === 'RevealIntents')) {
+      if (!st.tween && atk === 'Attack' && atkId !== '' && ((bs === 'PresAttack' && phase === 'windup') || bs === 'RevealIntents')) {
         setAnim(cfg.pre + '_Telegraph_frame');
         if (fl) fl.flipX(false);
         o.setX(tx); o.setY(ty);
@@ -23681,6 +23689,7 @@ gdjs.BattleCode.userFunc0x58914c0 = function GDJSInlineCode(runtimeScene) {
         let anim = cfg.pre + '_Move_Front_frame'; let flip = false;
         if (Math.abs(dx) >= Math.abs(dy)) { anim = cfg.pre + '_Move_Side_frame'; flip = dx < 0; }
         else { anim = dy > 0 ? cfg.pre + '_Move_Front_frame' : cfg.pre + '_Move_Back_frame'; }
+        if (!VaultarisActionArt.move(runtimeScene,'enemy')) anim = cfg.pre + '_Idle_frame';
         setAnim(anim);
         if (fl) fl.flipX(flip);
       } else {
@@ -23703,9 +23712,9 @@ gdjs.BattleCode.userFunc0x5b34ba0 = function GDJSInlineCode(runtimeScene, object
     const bs = sv.get('BattleState').getAsString();
     const phase = sv.get('PresPhase').getAsString();
     let want = p + '_Idle';
-    if (bs === 'PresAttack' && phase === 'windup') want = p + '_TelegraphAttack';
-    else if (bs === 'PresAttack' && phase === 'strike') want = p + '_Attack';
-    else if (bs === 'PresMove' || phase === 'move') want = p + '_RunSide';
+    if (bs === 'PresAttack' && phase === 'windup' && sv.get('EnemyActionType').getAsString() === 'Attack' && sv.get('EnemyAttackId').getAsString()) want = p + '_TelegraphAttack';
+    else if (VaultarisActionArt.attack(runtimeScene,'enemy')) want = p + '_Attack';
+    else if (VaultarisActionArt.move(runtimeScene,'enemy')) want = p + '_RunSide';
     else if (sv.get('WdChargePending').getAsBoolean()) want = p + '_TelegraphAttack';
     try {
       if (o.getAnimationName() !== want) o.setAnimationName(want);
@@ -24884,7 +24893,7 @@ gdjs.copyArray(runtimeScene.getObjects("DiedText"), gdjs.BattleCode.GDDiedTextOb
 }
 }
 {for(var i = 0, len = gdjs.BattleCode.GDBtnDiedRestartObjects1.length ;i < len;++i) {
-    gdjs.BattleCode.GDBtnDiedRestartObjects1[i].getBehavior("Text").setText("Restart Level");
+    gdjs.BattleCode.GDBtnDiedRestartObjects1[i].getBehavior("Text").setText("Respawn from latest checkpoint");
 }
 }
 }

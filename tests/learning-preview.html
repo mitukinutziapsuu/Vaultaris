@@ -1,0 +1,206 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Vaultaris learning preview</title>
+<style>
+html,body{margin:0;height:100%;background:#14282e;color:#f3e4bf;font:16px Georgia}
+body{display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;gap:8px;padding:8px;align-items:center;flex-wrap:wrap}
+button{background:#28515a;color:#f3e4bf;border:1px solid #c5a565;padding:8px;cursor:pointer}
+iframe{border:0;width:100%;flex:1;min-height:0}
+</style>
+<header>Preview scenarios
+<button data-test="menu2">Veteran guide</button>
+<button data-test="menu12">Deckhand</button>
+<button data-test="settings">Adventure settings</button>
+<button data-test="crowd">Level 11 residents</button>
+<button data-test="buffs">Buff skills</button>
+<button data-test="npcdialogue">Named NPC dialogue</button>
+<button data-test="residentdialogue">Resident dialogue</button>
+<button data-test="patient">Level 1 Patient Fighter</button>
+  <button data-test="statusguide">Insight walkthrough</button>
+  <button data-test="skillguide">Skill walkthrough</button>
+<button data-test="deck11">Deck 11</button>
+<button data-test="deck12">Deck 12</button>
+<button data-test="deck20">Deck 20</button>
+<button data-test="checkpoint">Checkpoint lesson</button>
+<button data-test="reveal">Encounter reveal preview</button>
+<button data-test="bramble">Brambleback shell preview</button>
+<button data-test="deflection">Deflection preview</button>
+<button data-test="battlelesson">Battle tutorial</button>
+<button data-test="autolesson">Level 3 Auto-Battle lesson</button>
+</header>
+<iframe id="game" src="../index.html?test=1"></iframe>
+<script>
+const frame=document.querySelector('iframe');
+for(const button of document.querySelectorAll('button'))button.onclick=()=>{
+  const w=frame.contentWindow,g=w.__vaultarisGame;
+  if(!g)return;
+  // This preview never writes to the game save.
+  w.gdjs.evtTools.storage.writeStringInJSONFile=()=>{};
+  const v=g.getVariables(),p=v.get('TutorialProgress'),test=button.dataset.test;
+  v.get('TutorialEnabled').setBoolean(true);
+  for(let i=0;i<v.get('LevelProgression').getChildrenCount();i++){
+    const r=v.get('LevelProgression').getChildAt(i);
+    if(r.hasChild('LevelId')&&['level_2','level_12'].includes(r.getChild('LevelId').getAsString()))
+      r.getChild('BossDefeated').setBoolean(true);
+  }
+  for(const k of ['route2','menu2','route12','menu12'])
+    p.getChild('shared_va_'+k).getChild('Done').setNumber(0);
+  if(test==='buffs'){
+    const ids=['cross_arms','riposte','flow_state','insanity','crouch_start','learn_enemy','overstimulation'];
+    const hero=v.get('SelectedHeroId').getAsString();
+    const learned=v.get('HeroLearnedSkills').getChild(hero);
+    const pool=learned.toJSObject()||[];
+    for(const id of ids){
+      if(!pool.includes('skill_'+id))pool.push('skill_'+id);
+      const m=v.get('HeroSkillMastery').getChild(hero).getChild('skill_'+id);
+      m.getChild('Level').setNumber(1);m.getChild('Uses').setNumber(0);
+    }
+    learned.fromJSObject(pool);
+    v.get('EquippedSkill1Id').setString('skill_shin_kick');
+    v.get('EquippedSkill2Id').setString('skill_sucker_punch');
+    v.get('HeroEquippedBuffs').getChild(hero).setString('');
+    g.getSceneStack().replace('SkillManager',false);
+  }else if(test==='menu2'||test==='menu12'){
+    p.getChild('shared_va_'+(test==='menu2'?'route2':'route12')).getChild('Done').setNumber(1);
+    g.getSceneStack().replace('CharacterMenu',false);
+  }else if(/^deck\d+$/.test(test)){
+    const level=Number(test.slice(4));
+    v.get('TutorialEnabled').setBoolean(false);
+    v.get('AdvMapId').setString(level===11?'level_11_tutorial':'waterdeck_'+level);
+    v.get('CurrentLevelId').setString('level_'+level);
+    g.getSceneStack().replace('Adventure',true);
+  }else if(test==='statusguide'||test==='skillguide'){
+    const p=v.get('TutorialProgress'),key=test==='statusguide'?'route2':'route12';
+    p.getChild('shared_va_'+key).getChild('Done').setNumber(1);
+    p.getChild('shared_va_'+(test==='statusguide'?'menu2':'menu12')).getChild('Done').setNumber(0);
+    if(test==='skillguide'){
+      const levels=v.get('LevelProgression');
+      for(let i=0;i<levels.getChildrenCount();i++){
+        const l=levels.getChildAt(i);
+        if(l.hasChild('LevelId')&&l.getChild('LevelId').getAsString()==='level_12')
+          l.getChild('BossDefeated').setBoolean(true);
+      }
+    }
+    g.getSceneStack().replace('CharacterMenu',true);
+  }else if(test==='patient'){
+    v.get('TutorialEnabled').setBoolean(false);
+    v.get('AdvMapId').setString('map_8e_01');v.get('CurrentLevelId').setString('level_1');
+    g.getSceneStack().replace('Adventure',true);
+    const timer=setInterval(()=>{
+      const s=g.getSceneStack().getCurrentScene();
+      if(s?.getName()!=='Adventure'||!s.getVariables().get('AdvMapLoaded').getAsBoolean())return;
+      const npc=w.VaultarisCrowd.forMap('map_8e_01').find(n=>n.name==='Patient Fighter');
+      const token=s.getObjects('NpcToken').find(o=>o.__npcId===npc?.id);
+      if(!token)return;
+      clearInterval(timer);
+      const sv=s.getVariables();sv.get('NpcActiveId').setString(npc.id);
+      sv.get('NpcLineIndex').setNumber(0);sv.get('NpcDialogueOpen').setBoolean(true);
+    },100);
+  }else if(test==='autolesson'){
+    p.getChild('shared_va_auto3').getChild('Done').setNumber(0);
+    v.get('AdvMapId').setString('map_8e_03');v.get('CurrentLevelId').setString('level_3');
+    w.VaultarisMapReturn.fresh(g);
+    g.getSceneStack().replace('Adventure',true);
+  }else if(test==='battlelesson'){
+    p.getChild('shared_va_battle3').getChild('Done').setNumber(0);
+    v.get('SnapMapId').setString('map_8e_03');
+    v.get('SnapEnemyId').setString('enemy_sporeling');
+    v.get('EncounterActive').setBoolean(true);
+    g.getSceneStack().replace('Battle',true);
+  }else if(test==='bramble'){
+    v.get('TutorialEnabled').setBoolean(false);
+    v.get('SnapEnemyId').setString('enemy_brambleback');
+    v.get('EncounterActive').setBoolean(true);
+    g.getSceneStack().replace('Battle',true);
+    const timer=setInterval(()=>{
+      const s=g.getSceneStack().getCurrentScene(),foe=s?.getObjects('EnemyToken')[0];
+      if(s?.getName()!=='Battle'||!foe)return;
+      clearInterval(timer);
+      let n=0;
+      const pulse=()=>{
+        if(g.getSceneStack().getCurrentScene()!==s||n++>=12)return;
+        const shell=foe.getVariables().get('ShellHitsLeft');
+        shell.setNumber(1);
+        setTimeout(()=>w.VaultarisBrambleShell.absorb(s,foe),700);
+        setTimeout(pulse,2600);
+      };
+      pulse();
+    },100);
+  }else if(test==='deflection'){
+    v.get('TutorialEnabled').setBoolean(false);
+    v.get('SnapEnemyId').setString('boss_bellbackwarden');
+    v.get('EncounterActive').setBoolean(true);
+    v.get('BattleBoardCols').setNumber(9);v.get('BattleBoardRows').setNumber(9);
+    g.getSceneStack().replace('Battle',true);
+    const timer=setInterval(()=>{
+      const s=g.getSceneStack().getCurrentScene();
+      if(s?.getName()!=='Battle'||!s.getObjects('HeroToken')[0]||!s.getObjects('EnemyToken')[0])return;
+      clearInterval(timer);
+      let n=0;
+      const pulse=()=>{
+        if(g.getSceneStack().getCurrentScene()!==s||n++>=8)return;
+        w.VaultarisDeflection.trigger(s,'player');w.VaultarisDeflection.trigger(s,'enemy');
+        setTimeout(pulse,1600);
+      };
+      pulse();
+    },100);
+  }else if(test==='reveal'){
+    v.get('TutorialEnabled').setBoolean(false);
+    v.get('AdvMapId').setString('map_8e_02');v.get('CurrentLevelId').setString('level_2');
+    g.getSceneStack().replace('Adventure',true);
+    let started=0;
+    const ids=['enemy_bird','enemy_bear','boss_map_8e_02','enemy_saltfinskipper','boss_keelbreaker'];
+    const timer=setInterval(()=>{
+      const s=g.getSceneStack().getCurrentScene();
+      if(s?.getName()!=='Adventure'||!s.getVariables().get('AdvMapLoaded').getAsBoolean())return;
+      if(!started)started=Date.now();
+      const elapsed=(Date.now()-started)/1000,index=Math.floor(elapsed/3);
+      if(index>=ids.length){clearInterval(timer);s.getVariables().get('RevealActive').setBoolean(false);return;}
+      v.get('SnapEnemyId').setString(ids[index]);
+      const sv=s.getVariables();sv.get('RevealActive').setBoolean(true);
+      sv.get('RevealT').setNumber(.2+(elapsed%3)/3*.6);
+    },16);
+  }else if(test==='checkpoint'){
+    v.get('TutorialEnabled').setBoolean(true);
+    p.getChild('shared_va_checkpoint').getChild('Done').setNumber(0);
+    v.get('AdvMapId').setString('level_11_tutorial');v.get('CurrentLevelId').setString('level_11');
+    g.getSceneStack().replace('Adventure',true);
+    const timer=setInterval(()=>{
+      const s=g.getSceneStack().getCurrentScene();
+      if(s?.getName()!=='Adventure'||!s.getVariables().get('AdvMapLoaded').getAsBoolean())return;
+      const flag=s.getObjects('Checkpoint')[0];if(!flag)return;
+      clearInterval(timer);
+      const sv=s.getVariables(),ts=sv.get('AdvTile').getAsNumber()||96;
+      const x=Math.round(flag.getX()/ts),y=Math.round(flag.getY()/ts);
+      sv.get('AdvGX').setNumber(x);sv.get('AdvGY').setNumber(y);
+      sv.get('AdvToX').setNumber(x*ts);sv.get('AdvToY').setNumber(y*ts);
+      sv.get('AdvMoving').setBoolean(false);
+      s.getObjects('Adventurer')[0]?.setPosition(x*ts,y*ts);
+    },100);
+  }else{
+    v.get('AdvMapId').setString('level_11_tutorial');v.get('CurrentLevelId').setString('level_11');
+    g.getSceneStack().replace('Adventure',true);
+    if(test==='npcdialogue'||test==='residentdialogue'){
+      const timer=setInterval(()=>{
+        const s=g.getSceneStack().getCurrentScene();
+        if(s?.getName()!=='Adventure'||!s.getVariables().get('AdvMapLoaded').getAsBoolean())return;
+        clearInterval(timer);
+        const npc=w.VaultarisCrowd.forMap('level_11_tutorial').find(n=>test==='residentdialogue'?n.roaming:!n.roaming);
+        if(!npc)return;
+        const sv=s.getVariables();sv.get('NpcActiveId').setString(npc.id);
+        sv.get('NpcLineIndex').setNumber(0);sv.get('NpcDialogueOpen').setBoolean(true);
+      },100);
+    }
+    if(test==='settings'){
+      const timer=setInterval(()=>{
+        const s=g.getSceneStack().getCurrentScene();
+        if(s?.getName()==='Adventure'&&s.getVariables().get('AdvMapLoaded').getAsBoolean()){
+          clearInterval(timer);s.getVariables().get('AdvSettingsOpen').setBoolean(true);
+        }
+      },100);
+    }
+  }
+};
+</script>
+

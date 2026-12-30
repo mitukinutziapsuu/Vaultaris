@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+require('../vaultaris-world-art.js');
+const object={getUniqueId:()=>7,getX:()=>10,getY:()=>20,getWidth:()=>80,getHeight:()=>100};
+const sprite={visible:true,x:300,y:40,scale:{x:-2,y:2},texture:{valid:true,width:100,height:120}};
+const scene={__worldArt:{sprites:new Map([[7,sprite]])}};
+assert.deepEqual(VaultarisWorldArt.impactBounds(scene,object),{x:200,y:160,width:200});
+sprite.scale.x=2;
+assert.deepEqual(VaultarisWorldArt.impactBounds(scene,object),{x:400,y:160,width:200});
+sprite.visible=false;
+assert.deepEqual(VaultarisWorldArt.impactBounds(scene,object),{x:50,y:70,width:80});
+console.log('Rendered and native sprite impact bounds passed.');

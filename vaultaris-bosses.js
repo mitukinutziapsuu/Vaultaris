@@ -266,6 +266,7 @@ globalThis.VaultarisBosses = (() => {
       const cols=Math.round(s.get('BoardCols').getAsNumber()),rows=Math.round(s.get('BoardRows').getAsNumber());
       const tiles=scene.getObjects('Tile');
       const blocked=(a,b)=>!tiles.some(t=>{const v=t.getVariables();return Math.round(v.get('GX').getAsNumber())===a&&Math.round(v.get('GY').getAsNumber())===b&&!v.get('Blocked').getAsBoolean();})||(a===ex&&b===ey);
+      if(VaultarisBuffs.returnControl(scene,dx*sign,dy*sign,1,(a,b)=>blocked(a,b)||(a===x&&b===y)))return;
       const d=VaultarisControl.destination(x,y,dx*sign,dy*sign,1,cols,rows,blocked);
       if(d){h.get('GX').setNumber(d.x);h.get('GY').setNumber(d.y);}
     }
@@ -291,7 +292,7 @@ globalThis.VaultarisBosses = (() => {
     if(layer.__signature!==signature){
       for(const child of layer.removeChildren())child.destroy();
       visible.forEach((line,i)=>{
-        const type=styles[start+i],text=new PIXI.Text(line,{fontFamily:'Georgia',fontSize:24,fill:type==='special'?0xd6b5ff:type==='hidden'?0xa8a8a8:0xffe7ae});
+        const type=styles[start+i],text=new PIXI.Text(line,{fontFamily:'VaultarisPixel, Georgia, serif',fontSize:24,fill:type==='special'?0xd6b5ff:type==='hidden'?0xa8a8a8:0xffe7ae});
         text.alpha=type==='hidden'?.4:1;text.y=i*lineHeight;layer.addChild(text);
       });
       layer.__signature=signature;

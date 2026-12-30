@@ -34,13 +34,16 @@ globalThis.VaultarisBossEffects=(()=>{
       else if(battle&&sv.get('Boss6Pending').getAsBoolean())mode='TelegraphAttack';
       else if(!battle&&v.get('State').getAsString()==='Alerted')mode='TelegraphAttack';
       const generated=battle?VaultarisAnimatedArt.boss(scene,o,id):null;
-      const locomotion=generated?null:VaultarisAnimatedArt.motion(scene,o,id.slice(5));
+      const moving=!battle||VaultarisActionArt.move(scene,'enemy');
+      const locomotion=generated?null:VaultarisAnimatedArt.motion(scene,o,id.slice(5),
+        battle&&!moving?0:undefined,battle&&!moving?0:undefined,moving);
       const tx=generated?[generated]:locomotion?[locomotion.texture]:(frames(scene,id,mode)||frames(scene,id,'Idle'));
       const uid=o.getUniqueId();alive.add(uid);
       scene.__bossSprites ||= new Map();
       let sp=scene.__bossSprites.get(uid);
       if(!tx){if(sp)sp.visible=false;continue;}
       if(!sp){sp=new PIXI.Sprite(tx[0]);sp.zIndex=9000;layer.addChild(sp);scene.__bossSprites.set(uid,sp);}
+      sp.zIndex=battle?9000:o.getZOrder()+.1;
       sp.visible=true;sp.texture=tx[Math.floor(now/90)%tx.length];
       VaultarisAnimatedArt.place(sp,o,!!locomotion?.flip);
       sp.alpha=o.getOpacity&&o.getOpacity()>0?o.getOpacity()/255:(sp.__baseAlpha||255)/255;
@@ -107,7 +110,7 @@ globalThis.VaultarisBossEffects=(()=>{
     const k=VaultarisBosses.get(scene.__bossNotice.id);
     if(!box){
       box=new PIXI.Container();box.zIndex=99999;const bg=new PIXI.Graphics();
-      const txt=new PIXI.Text('',{fontFamily:'Georgia',fontSize:19,fill:0xffe5ab,wordWrap:true,wordWrapWidth:470});
+      const txt=new PIXI.Text('',{fontFamily:'VaultarisPixel, Georgia, serif',fontSize:19,fill:0xffe5ab,wordWrap:true,wordWrapWidth:470});
       box.addChild(bg,txt);scene.getLayer('UI').getRendererObject().addChild(box);scene.__bossPopup=box;
     }
     const [bg,txt]=box.children;txt.text=scene.__bossNotice.detail?k.trigger+'\n'+[0,1,2,3,5,...(scene.getGame().getVariables().get('DiscoveredBehaviors').toJSObject().includes(VaultarisBosses.key(scene.__bossNotice.id,4))?[4]:[])].map(i=>k.names[i]+' — '+k.quips[i]).join('\n'):k.trigger;txt.position.set(16,13);
