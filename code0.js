@@ -110,7 +110,7 @@ if (isConditionTrue_0) {
   const ensureLevelSeeds = (savedSeeds) => {
     const byId = {};
     const push = (rec) => {
-      if (rec && typeof rec.LevelId === 'string' && /^level_([1-9]|1[0-9]|20)$/.test(rec.LevelId) && !byId[rec.LevelId]) byId[rec.LevelId] = rec;
+      if (rec && typeof rec.LevelId === 'string' && /^level_([1-9]|[12][0-9]|30)$/.test(rec.LevelId) && !byId[rec.LevelId]) byId[rec.LevelId] = rec;
     };
     if (savedSeeds && savedSeeds.length >= 0) { for (let i = 0; i < savedSeeds.length; i++) push(savedSeeds[i]); }
     try {
@@ -118,7 +118,7 @@ if (isConditionTrue_0) {
       if (cur && cur.length >= 0) { for (let i = 0; i < cur.length; i++) push(cur[i]); }
     } catch (eCur) {}
     const out = [];
-    for (let li = 0; li < 20; li++) {
+    for (let li = 0; li < 30; li++) {
       const lid = 'level_' + (li + 1);
       const ex = byId[lid];
       if (ex && validSeed(ex.PropMessinessSeed) && validSeed(ex.PathwaySeed) && validSeed(ex.PropAmountSeed)) {
@@ -152,7 +152,7 @@ if (isConditionTrue_0) {
     gv.get('LastPlayedTimestamp').setNumber(0);
     gv.get('PendingOfflineRewards').setNumber(0);
     const freshProg = [];
-    for (let li = 0; li < 20; li++) {
+    for (let li = 0; li < 30; li++) {
       freshProg.push({ LevelId: 'level_' + (li + 1), DisplayName: 'Level ' + (li + 1), IsUnlocked: li === 0, IsCompleted: false, HasBeenStarted: false, BossDefeated: false });
     }
     gv.get('LevelProgression').fromJSObject(freshProg);
@@ -161,6 +161,7 @@ if (isConditionTrue_0) {
     gv.get('CheckpointRespawn').setString('');
     try { gv.get('DefeatedEnemies').clearChildren(); } catch (eDE) {}
     gv.get('StatusXP').setNumber(0);
+      gv.get('AfkCarry').setNumber(0);gv.get('AfkEarned').setNumber(0);
       gv.get('AfkActive').setBoolean(false);
       gv.get('AfkStartTime').setNumber(0);
       gv.get('AfkFloor').setNumber(0);
@@ -221,6 +222,7 @@ if (isConditionTrue_0) {
     let accepted = false;
     try {
       const data = JSON.parse(raw);
+      VaultarisOpening.restore(data);
       if (data && data.Version === EXPECTED_VERSION && typeof data.EquippedWeaponId === 'string' && typeof data.EquippedSkill1Id === 'string' && typeof data.EquippedSkill2Id === 'string') {
         const weapon = idValid('WeaponDefinitions', 'WeaponId', data.EquippedWeaponId) ? data.EquippedWeaponId : fallback.weapon;
         const skill1 = (idValid('SkillDefinitions', 'SkillId', data.EquippedSkill1Id) || (typeof data.EquippedSkill1Id === 'string' && data.EquippedSkill1Id.indexOf('fusion_') === 0)) ? data.EquippedSkill1Id : fallback.skill1;
@@ -276,19 +278,19 @@ if (isConditionTrue_0) {
         let advProg = null;
         if (data.LevelProgression && data.LevelProgression.length >= 10) {
           advProg = [];
-          for (let li = 0; li < 20; li++) {
+          for (let li = 0; li < 30; li++) {
             const s = data.LevelProgression[li] || {};
             advProg.push({ LevelId: 'level_' + (li + 1), DisplayName: (typeof s.DisplayName === 'string' && s.DisplayName) ? s.DisplayName : 'Level ' + (li + 1), IsUnlocked: s.IsUnlocked === true, IsCompleted: s.IsCompleted === true, HasBeenStarted: s.HasBeenStarted === true, BossDefeated: s.BossDefeated === true });
           }
         }
         if (!advProg || advProg[0].IsUnlocked !== true) {
           advProg = [];
-          for (let li = 0; li < 20; li++) {
+          for (let li = 0; li < 30; li++) {
             advProg.push({ LevelId: 'level_' + (li + 1), DisplayName: 'Level ' + (li + 1), IsUnlocked: li === 0, IsCompleted: false, HasBeenStarted: false, BossDefeated: false });
           }
         }
         gv.get('LevelProgression').fromJSObject(advProg);
-        const advCid = (typeof data.CurrentLevelId === 'string' && /^level_([1-9]|1[0-9]|20)$/.test(data.CurrentLevelId)) ? data.CurrentLevelId : 'level_1';
+        const advCid = (typeof data.CurrentLevelId === 'string' && /^level_([1-9]|[12][0-9]|30)$/.test(data.CurrentLevelId)) ? data.CurrentLevelId : 'level_1';
         gv.get('CurrentLevelId').setString(advCid);
         gv.get('LastPlayedTimestamp').setNumber(nowMs);
         gv.get('PendingOfflineRewards').setNumber(pending);
@@ -305,7 +307,7 @@ if (isConditionTrue_0) {
           gv.get('StatusXP').setNumber(sxIn);
           gv.get('AfkActive').setBoolean(data.AfkActive === true);
           gv.get('AfkStartTime').setNumber((typeof data.AfkStartTime === 'number' && isFinite(data.AfkStartTime) && data.AfkStartTime >= 0) ? Math.floor(data.AfkStartTime) : 0);
-          gv.get('AfkFloor').setNumber((typeof data.AfkFloor === 'number' && isFinite(data.AfkFloor)) ? Math.max(0, Math.min(10, Math.round(data.AfkFloor))) : 0);
+          gv.get('AfkFloor').setNumber((typeof data.AfkFloor === 'number' && isFinite(data.AfkFloor)) ? Math.max(0, Math.min(30, Math.round(data.AfkFloor))) : 0);
           gv.get('AfkReport').setString(typeof data.AfkReport === 'string' ? data.AfkReport : '');
           const numD = (v, d) => (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.floor(v) : d;
           gv.get('StatusAgility').setNumber(numD(data.StatusAgility, 1) || 1);
@@ -336,23 +338,10 @@ if (isConditionTrue_0) {
           } catch (eVC1) {}
           VaultarisEncounters.repairVictoryCounts(gv);
           gv.get('AutoBattleOn').setBoolean(data.AutoBattleOn === true);
-          if (gv.get('AfkActive').getAsBoolean()) {
-            const flS = Math.round(gv.get('AfkFloor').getAsNumber()) || 0;
-            let stS = gv.get('AfkStartTime').getAsNumber();
-            if (!(stS > 0)) stS = nowMs;
-            let elHS = (nowMs - stS) / 3600000;
-            if (!(elHS > 0)) elHS = 0;
-            if (elHS > 0 && flS >= 1) {
-              const rateS = (gv.get('AfkBaseRate').getAsNumber() || 10) * (1 + (flS - 1) * (gv.get('AfkFloorStep').getAsNumber() || 0)) * 1;
-              const winsS = Math.floor(elHS * rateS);
-              if (winsS > 0) {
-                const gainS = winsS * (gv.get('AfkXpPerVictory').getAsNumber() || 2);
-                gv.get('StatusXP').setNumber(Math.floor(gv.get('StatusXP').getAsNumber() || 0) + gainS);
-                gv.get('AfkReport').setString('AFK ' + Math.floor(elHS) + 'h ' + Math.floor((elHS - Math.floor(elHS)) * 60) + 'm on floor ' + flS + ': ' + winsS + ' victories, +' + gainS + ' StatusXP (' + rateS.toFixed(1) + '/h).');
-              }
-            }
-            gv.get('AfkStartTime').setNumber(nowMs);
-          }
+          gv.get('AfkCarry').setNumber(typeof data.AfkCarry==='number' && data.AfkCarry>=0 && data.AfkCarry<1 ? data.AfkCarry : 0);
+          gv.get('AfkEarned').setNumber(Math.max(0,Math.floor(Number(data.AfkEarned)||0)));
+          if(gv.get('AfkActive').getAsBoolean())VaultarisAfk.settle(gv,nowMs);
+          level=gv.get('HeroLevel').getAsNumber();xp=gv.get('HeroXP').getAsNumber();
           persistSave({ Version: EXPECTED_VERSION, EquippedWeaponId: weapon, EquippedSkill1Id: skill1, EquippedSkill2Id: skill2, OwnedSkills: gv.get('OwnedSkills').toJSObject(), SelectedHeroId: heroOk ? savedHero : 'hero_bully', EquippedArmorId: armor, EquippedAccessoryId: accessory, HeroLevel: level, HeroXP: xp, LastPlayedTimestamp: nowMs, PendingOfflineRewards: pending, LevelProgression: advProg, CurrentLevelId: advCid, LevelSeeds: seeds, Checkpoints: cpsIn, CheckpointRespawn: crIn, DefeatedEnemies: deIn, StatusXP: Math.floor(gv.get('StatusXP').getAsNumber()) || 0, AfkActive: gv.get('AfkActive').getAsBoolean(), AfkStartTime: Math.floor(gv.get('AfkStartTime').getAsNumber()) || 0, AfkFloor: Math.round(gv.get('AfkFloor').getAsNumber()) || 0, AfkReport: gv.get('AfkReport').getAsString(), StatusAgility: Math.round(gv.get('StatusAgility').getAsNumber()) || 1, StatusSpeed: Math.round(gv.get('StatusSpeed').getAsNumber()) || 1, StatusParry: Math.round(gv.get('StatusParry').getAsNumber()) || 1, SpeedCharge: Math.round(gv.get('SpeedCharge').getAsNumber()) || 0, ExtraAttacks: Math.round(gv.get('ExtraAttacks').getAsNumber()) || 0, StatusPoints: Math.floor(gv.get('StatusPoints').getAsNumber()) || 0, StatusLevelRecorded: Math.round(gv.get('StatusLevelRecorded').getAsNumber()) || 1, InsightEXP: Math.floor(gv.get('InsightEXP').getAsNumber()) || 0, InsightLevel: Math.floor(gv.get('InsightLevel').getAsNumber()) || 0, InsightPoints: Math.floor(gv.get('InsightPoints').getAsNumber()) || 0, InsightSkillPoints: Math.floor(gv.get('InsightSkillPoints').getAsNumber()) || 0, InsightAllocA: Math.floor(gv.get('InsightAllocA').getAsNumber()) || 0, InsightAllocS: Math.floor(gv.get('InsightAllocS').getAsNumber()) || 0, InsightAllocP: Math.floor(gv.get('InsightAllocP').getAsNumber()) || 0, DiscoveredBehaviors: gv.get('DiscoveredBehaviors').toJSObject(), AlmanacUnlocked: gv.get('AlmanacUnlocked').toJSObject(), TutorialProgress: gv.get('TutorialProgress').toJSObject(), TutorialEnabled: gv.get('TutorialEnabled').getAsBoolean(), TutorialResetCount: Math.round(gv.get('TutorialResetCount').getAsNumber()) || 0, EnemyVictoryCounts: gv.get('EnemyVictoryCounts').toJSObject(), AutoBattleOn: gv.get('AutoBattleOn').getAsBoolean() });
         accepted = true;
       }

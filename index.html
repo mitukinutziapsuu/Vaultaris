@@ -153,6 +153,11 @@
 <script src="vaultaris-forced-charge.js"></script>
 <script src="vaultaris-resource-plan.js"></script>
 <script src="vaultaris-story.js"></script>
+<script src="vaultaris-sea-story.js"></script>
+<script src="vaultaris-sea-arc.js"></script>
+<script src="vaultaris-sea-creatures.js"></script>
+<script src="vaultaris-sea-scenery.js"></script>
+<script src="vaultaris-opening.js"></script>
 <script src="vaultaris-resident-dialogue.js"></script>
 <script src="vaultaris-local-remarks.js"></script>
 <script src="vaultaris-crowd.js"></script>
@@ -169,11 +174,16 @@
   <script src="vaultaris-trees.js"></script>
 <script src="vaultaris-decks.js"></script>
 <script src="vaultaris-progression.js"></script>
+<script src="vaultaris-afk.js"></script>
+<script src="vaultaris-achievements.js"></script>
 <script src="vaultaris-hero-rules.js"></script>
+<script src="vaultaris-sea-animation-manifest.js"></script>
+<script src="vaultaris-sea-motion.js"></script>
 <script src="vaultaris-world-art.js"></script>
 <script src="vaultaris-encounter-reveal.js"></script>
 <script src="vaultaris-control.js"></script>
-<script src="vaultaris-bosses.js"></script>
+      <script src="vaultaris-sea-boss-rules.js"></script>
+      <script src="vaultaris-bosses.js"></script>
 <script src="vaultaris-animated-art.js"></script>
 <script src="vaultaris-action-art.js"></script>
 <script src="vaultaris-encounters.js"></script>
@@ -202,6 +212,8 @@
         }
 
         //Initialization
+        VaultarisSeaArc.install(gdjs.projectData);
+        VaultarisSeaArc.installKits();
         VaultarisTypography.install();
         VaultarisCrowd.install(gdjs.projectData);
         VaultarisShields.install(gdjs.projectData);
@@ -213,6 +225,11 @@
         VaultarisEncounterReveal.install(gdjs.projectData);
         VaultarisStreaming.install();
         VaultarisLoading.install();
+        VaultarisOpening.install();
+        const mainMenuStep=gdjs.MainMenuCode.func;
+        gdjs.MainMenuCode.func=scene=>VaultarisOpening.run(scene,()=>mainMenuStep(scene));
+        const characterSelectStep=gdjs.CharacterSelectCode.func;
+        gdjs.CharacterSelectCode.func=scene=>VaultarisOpening.slots(scene,()=>characterSelectStep(scene));
         const battleStep=gdjs.BattleCode.func;
         gdjs.BattleCode.func=function(scene){
           if(scene.getVariables().get('BattleState').getAsString()==='BattleSetup'&&!scene.__vaBuffSetup){
@@ -225,7 +242,10 @@
           }
           if(VaultarisCombatHud.settings(scene))return;
           VaultarisHeroRules.beforeBattle(scene);
+          if(VaultarisSeaStory.battle(scene))return;
           if(!VaultarisCombatHud.update(scene))battleStep(scene);
+          VaultarisBoardLayout.centerEnemy(scene);
+          if(VaultarisSeaStory.battle(scene))return;
           VaultarisCombatHud.defeat(scene);
           VaultarisBoardLayout.update(scene);
           VaultarisLearning.afterBattle(scene);
@@ -237,12 +257,16 @@
         };
         const characterMenuStep=gdjs.CharacterMenuCode.func;
         gdjs.CharacterMenuCode.func=function(scene){
+          if(VaultarisOpening.pendingNew){VaultarisOpening.run(scene,()=>{});return;}
           if(!scene.__learningMenuInitialized){
             scene.__learningMenuInitialized=true;
             characterMenuStep(scene);
           }
           VaultarisWalkthrough.run(scene,()=>{characterMenuStep(scene);VaultarisLearning.menuLock(scene);});
+          VaultarisAchievements.menu(scene);
+          VaultarisAfk.menu(scene);
         };
+        gdjs.AFKFarmingCode.func=function(scene){VaultarisAchievements.leave();VaultarisAfk.render(scene);};
         const skillManagerStep=gdjs.SkillManagerCode.func;
         gdjs.SkillManagerCode.func=function(scene){
           if(!VaultarisLearning.skillsUnlocked(scene.getGame().getVariables())){
@@ -278,16 +302,19 @@
               finally{storage.unloadJSONFile('DarkTacticalSave');}
             }
           }
+          if(VaultarisSeaStory.adventure(scene))return;
           adventureStep(scene);
+          if(VaultarisSeaStory.adventure(scene))return;
           if(scene.getVariables().get('AdvMapLoaded').getAsBoolean()&&
              !scene.getVariables().get('AdvMoving').getAsBoolean())
             gdjs.AdventureCode.userFunc0x35edbd0(scene,VaultarisEncounters.candidates(scene));
           VaultarisEncounterReveal.update(scene);VaultarisBossEffects.adventure(scene);
           if(VaultarisLearning.checkpoint(scene))return;
-          VaultarisTrees.update(scene);VaultarisWorldArt.update(scene,false);VaultarisStreaming.background(scene.getGame());
+          VaultarisTrees.update(scene);VaultarisWorldArt.update(scene,false);VaultarisCrowd.renderTokens(scene,scene.getObjects('NpcToken'));VaultarisSeaScenery.update(scene);VaultarisStreaming.background(scene.getGame());
         };
         VaultarisButtonAudit.install();
         var game = new gdjs.RuntimeGame(gdjs.projectData, gdjs.runtimeGameOptions);
+        VaultarisAfk.bind(game);
         VaultarisExportUi.primeButtonTextures(game);
         if (new URLSearchParams(location.search).has('test')) window.__vaultarisGame = game;
 

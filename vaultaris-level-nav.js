@@ -103,7 +103,7 @@ globalThis.VaultarisLevels = {
     const mid=top+4*(rowH+gap);
     if(state.page>1) place(11,'prev','< '+((state.page-2)*10+1)+'–'+((state.page-1)*10),x-sideW-10,mid,sideW,Math.min(64,rowH+10));
     else {state.buttons[11].button.hide(true);state.buttons[11].label.hide(true);}
-    if(state.page<3) place(12,'next', (state.page*10+1)+'–'+((state.page+1)*10)+' >',x+listW+10,mid,sideW,Math.min(64,rowH+10));
+    if(state.page*10<progression.getChildrenCount()) place(12,'next', (state.page*10+1)+'-'+((state.page+1)*10)+' >',x+listW+10,mid,sideW,Math.min(64,rowH+10));
     else {state.buttons[12].button.hide(true);state.buttons[12].label.hide(true);}
     const selected=state.selected && state.selected<=progression.getChildrenCount()?progression.getChildAt(state.selected-1):null;
     const canContinue=!!selected && selected.hasChild('IsUnlocked') && selected.getChild('IsUnlocked').getAsBoolean() && state.selected<=gv.get('LevelMapOrder').getChildrenCount();

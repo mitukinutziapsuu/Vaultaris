@@ -271,7 +271,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   } catch (e) {}
   const hstr = (k, fb) => (hero && hero.hasChild(k)) ? hero.getChild(k).getAsString() : fb;
   const hnum = (k, fb) => (hero && hero.hasChild(k)) ? hero.getChild(k).getAsNumber() : fb;
-  const heroName = hstr('Name', hid);
+  const heroName = globalThis.VaultarisOpening?.name() || hstr('Name', hid);
   const maxEnergy = Math.round(hnum('BaseMaxEnergy', 10));
   const PORT = { hero_bully: 'PortraitBully', hero_hobbyist: 'PortraitHobbyist', hero_grimoire_reader: 'PortraitGrimoire' };
   for (const k of ['PortraitBully', 'PortraitHobbyist', 'PortraitGrimoire']) {
@@ -357,7 +357,7 @@ gdjs.InsightStatusCode.userFunc0x3946360(runtimeScene);
   const tx = px + ps + 14;
   const tw = pw - ps - 14;
   const nameT = first('NameText');
-  if (nameT) { try { nameT.setCharacterSize(fName); nameT.setColor('216;178;74'); } catch (e) {} setText(nameT, heroName); place(nameT, tx, y, tw, Math.round(fName * 1.3)); }
+  if (nameT) { try { nameT.setCharacterSize(Math.max(12,Math.min(fName,Math.floor(tw / Math.max(1,heroName.length * .65))))); nameT.setColor('216;178;74'); } catch (e) {} setText(nameT, heroName); place(nameT, tx, y, tw, Math.round(fName * 1.3)); }
   const lvlT = first('LevelText');
   if (lvlT) { try { lvlT.setCharacterSize(fBody); lvlT.setColor('214;222;230'); } catch (e) {} setText(lvlT, 'Player Level ' + heroLevel + '  ·  Insight Level ' + insLevel); place(lvlT, tx, y + Math.round(fName * 1.3) + 2, tw, lineH); }
   const expT = first('ExpText');

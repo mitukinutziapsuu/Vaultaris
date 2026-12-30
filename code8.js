@@ -1344,7 +1344,7 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
     if (isWaterDeckMap || mapId === 'level_11_tutorial') {
       const deckSeed = (map.hasChild('RiverSeed') ? map.getChild('RiverSeed').getAsNumber() : 1101);
       if (isWaterDeckMap) {
-        const deckGrid = VaultarisDecks.build(W, H, deckSeed, sx, sy, bossX, bossY);
+        const deckGrid = Number(mapId.split('_')[1]) >= 21 ? VaultarisSeaArc.build(W, H, deckSeed, sx, sy, bossX, bossY) : VaultarisDecks.build(W, H, deckSeed, sx, sy, bossX, bossY);
         for (let y = 0; y < H; y++) grid[y] = deckGrid[y];
       }
       const exclude = [[sx, sy, 2], [bossX, bossY, 2]];
@@ -1845,7 +1845,7 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
     if (levelIdxS3 >= 0) {
       const eSeed = hashStrS3(mapIdS3 + '|enemies');
       const wantArr = [7, 8, 8, 9, 10, 10, 11, 11, 12, 12, 6, 12, 12, 13, 13, 14, 14, 15, 15, 16];
-      s4want = (levelIdxS3 < wantArr.length) ? wantArr[levelIdxS3] : 0;
+      s4want = levelIdxS3 >= 20 && levelIdxS3 < 30 ? 12 + Math.floor((levelIdxS3-20)/3) : (levelIdxS3 < wantArr.length) ? wantArr[levelIdxS3] : 0;
       const bridgeSet = new Set();
       for (const b of bridges) bridgeSet.add(b.x + ',' + b.y);
       const elig = [];
@@ -1894,7 +1894,7 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
       s4relax = chosen.length > 1 ? (bestSp >= 5 ? 0 : (bestSp >= 4 ? 1 : 2)) : 0;
       const efaces = ['Up', 'Down', 'Left', 'Right'];
       for (let i = 0; i < chosen.length; i++) {
-        s4list.push({ MapId: mapIdS3, EnemyId: wdPick(i), X: chosen[i][0], Y: chosen[i][1], Facing: efaces[Math.floor(sVal3(eSeed, 9000 + i) * 4)] });
+        s4list.push({ MapId: mapIdS3, EnemyId: wdLevel >= 21 && wdLevel <= 30 ? VaultarisSeaArc.pick(wdLevel,i) : wdPick(i), X: chosen[i][0], Y: chosen[i][1], Facing: efaces[Math.floor(sVal3(eSeed, 9000 + i) * 4)] });
       }
       s4placed = s4list.length;
       let mms = 1e9;
@@ -1902,6 +1902,12 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
       s4minSpacing = chosen.length > 1 ? mms : (chosen.length === 1 ? 99 : -1);
       // PART 8I-7B - Major Wardens: two extra placements on the deep woodland maps (levels 8-10).
       const majorsList = [];
+      if(wdLevel >= 21 && wdLevel <= 30) {
+        const options=VaultarisSeaArc.majors(wdLevel);
+        const available=elig.filter(c=>chosen.every(q=>Math.max(Math.abs(c[0]-q[0]),Math.abs(c[1]-q[1]))>=5));
+        if(options.length && available.length){const c=available[Math.floor(sVal3(eSeed,41001)*available.length)];
+          majorsList.push({MapId:mapIdS3,EnemyId:options[wdLevel%options.length],X:c[0],Y:c[1],Facing:'Down'});}
+      }
       if (wdLevel >= 12 && wdLevel <= 20) { const wdMajByFloor = { 12: 'enemy_rusthookhermit', 13: 'enemy_tideledger', 14: 'enemy_shellbastion', 15: 'enemy_bellkeepereel', 16: 'enemy_brinealchemist', 17: 'enemy_reefexecutioner', 18: 'enemy_anchorgolem', 19: 'enemy_dreadhelmsman', 20: 'enemy_admiraldrowned' }; const wdMajPool = []; for (let f = 12; f <= wdLevel; f++) { if (wdLevel - f <= 3) wdMajPool.push(wdMajByFloor[f]); } const wdMajId = wdMajPool.length ? wdMajPool[Math.floor(sVal3(hashStrS3(mapIdS3 + '|wdmajor'), 5) * wdMajPool.length) % wdMajPool.length] : ''; if (wdMajId) { let bestM = null, bestMD = -1; for (const c of elig) { let okM = true; for (const q of chosen) { if (Math.max(Math.abs(c[0] - q[0]), Math.abs(c[1] - q[1])) < 6) { okM = false; break; } } if (!okM) continue; const dM = Math.max(Math.abs(c[0] - sx), Math.abs(c[1] - sy)); if (dM > bestMD) { bestMD = dM; bestM = c; } } if (bestM) majorsList.push({ MapId: mapIdS3, EnemyId: wdMajId, X: bestM[0], Y: bestM[1], Facing: 'Down' }); } }
       if (levelIdxS3 >= 7 && levelIdxS3 <= 9) {
         const wSeed = hashStrS3(mapIdS3 + '|majors');
@@ -2050,7 +2056,7 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
         } else if (ch === 'B') {
           const wtr = runtimeScene.createObject('WaterTile');
           if (wtr) { wtr.setPosition(gx * TS, gy * TS); if (wtr.setWidth) wtr.setWidth(TS); if (wtr.setHeight) wtr.setHeight(TS); if (wtr.setZOrder) wtr.setZOrder(0); }
-          const b = runtimeScene.createObject('BridgeTile');
+          const b = /^waterdeck_(2[1-9]|30)$/.test(mapId) ? null : runtimeScene.createObject('BridgeTile');
           if (b) {
             const bw = TS * 0.78, off = (TS - bw) / 2;
             b.setPosition(gx * TS + off, gy * TS + off);
@@ -2327,7 +2333,7 @@ gdjs.AdventureCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) {
       const eid = pe.getChild('EnemyId').getAsString();
       let ex = Math.round(pe.getChild('X').getAsNumber());
       let ey = Math.round(pe.getChild('Y').getAsNumber());
-      const objName = enemyObjById[eid];
+      const objName = enemyObjById[eid] || (eid.startsWith('enemy_sea_') ? 'EnemyBatch4' : '');
       if (!objName) continue;
       let birdFacing = null;
       if (eid === 'enemy_bird') {
@@ -2981,7 +2987,7 @@ if (isConditionTrue_0) {
     if (!co) continue;
     const vv = co.getVariables();
     const eid2 = vv.get('EnemyId').getAsString();
-    if (!eid2 || (!objById[eid2] && eid2.indexOf('boss_') !== 0)) continue;
+    if (!eid2 || (!objById[eid2] && !eid2.startsWith('enemy_sea_') && eid2.indexOf('boss_') !== 0)) continue;
     if (vv.get('EncounterFired').getAsBoolean()) continue;
     if (!encStates[vv.get('State').getAsString()]) continue;
     if (eid2.indexOf('boss_') === 0) {
@@ -3065,7 +3071,7 @@ if (isConditionTrue_0) {
   gv.get('SnapEnemyId').setString(eid);
   const isBossFight = eid.indexOf('boss_') === 0;
   const isSovereignFight = eid === 'boss_map_8e_10';
-  const bossCells = (eid === 'boss_bellbackwarden' || eid === 'boss_departuretidemill') ? 9 : (isSovereignFight ? 7 : 5);
+  const bossCells = (eid === 'boss_bellbackwarden' || eid === 'boss_departuretidemill' || eid.startsWith('boss_sea_octopus')) ? 9 : (isSovereignFight || eid.startsWith('boss_sea_') ? 7 : 5);
   let defaultCols = 3, defaultRows = 3;
   try {
     const dd = gv.get('DungeonDefs');
@@ -7380,7 +7386,7 @@ elseEventsChainSatisfied = true;
     } else if (ch === 'B') {
       const wtr = runtimeScene.createObject('WaterTile');
       if (wtr) { wtr.setPosition(gx * TS, gy * TS); if (wtr.setWidth) wtr.setWidth(TS); if (wtr.setHeight) wtr.setHeight(TS); if (wtr.setZOrder) wtr.setZOrder(0); }
-      const b = runtimeScene.createObject('BridgeTile');
+      const b = /^waterdeck_(2[1-9]|30)$/.test(__st.mapId) ? null : runtimeScene.createObject('BridgeTile');
       if (b) {
         const bw = TS * 0.78, off = (TS - bw) / 2;
         b.setPosition(gx * TS + off, gy * TS + off);
@@ -7779,7 +7785,7 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
     } catch (e) {}
     return true;
   };
-  if (mapLoaded && !combat) {
+  if (mapLoaded) {
     let cells = runtimeScene.__crowdCells;
     if (!cells || cells.mapId !== mapId) {
       cells = runtimeScene.__crowdCells = {mapId, list:VaultarisCrowd.cells(
@@ -7790,9 +7796,11 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       Math.abs(o.getX()/TS-x)<0.6 && Math.abs(o.getY()/TS-y)<0.6);
     for (const npc of NPCS) {
       if (npc.mapId !== mapId) continue;
+      if (combat && npc.roaming) continue;
       let exists = false;
       for (const o of objs('NpcToken')) if (o.__npcId === npc.id) { exists = true; break; }
       if (exists) continue;
+      // Story residents must be ready before the optional crowd is placed.
       if (!VaultarisCrowd.ensure(runtimeScene.getGame(), npc.animation)) continue;
       // Map generation can put water or an obstacle on the requested anchor.
       // Find the nearest safe deck cell instead of leaving the NPC invisible.
@@ -7816,7 +7824,7 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       }
       const inst = runtimeScene.createObject('NpcToken');
       if (!inst) continue;
-      inst.setAnimationName(npc.animation);
+      inst.setAnimationName(VaultarisCrowd.ready(runtimeScene.getGame(),npc.animation)?npc.animation:npc.animation+'_Still');
       try { inst.setWidth(TS); inst.setHeight(TS); } catch (e) {}
       inst.setPosition(nx * TS, ny * TS);
       // Use the imported NPC colors without a tint.
@@ -7828,8 +7836,11 @@ gdjs.AdventureCode.userFunc0x37ca7b0 = function GDJSInlineCode(runtimeScene) {
       inst.__npcRoaming = !!npc.roaming;
     }
     VaultarisCrowd.tick(runtimeScene, objs('NpcToken'), cellSafe, TS,
-      tutOpen || sv.get('NpcDialogueOpen').getAsBoolean());
+      combat || tutOpen || sv.get('NpcDialogueOpen').getAsBoolean());
     for (const o of objs('NpcToken')) {
+      const npc=NPCS.find(n=>n.id===o.__npcId);
+      if(npc&&VaultarisCrowd.ready(runtimeScene.getGame(),npc.animation)&&o.getAnimationName()!==npc.animation)
+        o.setAnimationName(npc.animation);
       o.getVariables().get('GX').setNumber(Math.round(o.getX()/TS));
       o.getVariables().get('GY').setNumber(Math.round(o.getY()/TS));
     }

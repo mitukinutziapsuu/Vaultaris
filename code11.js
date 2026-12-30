@@ -490,7 +490,7 @@ isConditionTrue_0 = false;
 }
 }
 if (isConditionTrue_0) {
-{gdjs.evtTools.runtimeScene.replaceScene(runtimeScene, "AFKFarming", false);
+{if(VaultarisAfk.unlocked(runtimeScene.getGame().getVariables()))gdjs.evtTools.runtimeScene.replaceScene(runtimeScene, "AFKFarming", false);
 }
 }
 

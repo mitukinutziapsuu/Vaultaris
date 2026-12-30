@@ -68,7 +68,8 @@ globalThis.VaultarisLoading = (() => {
     gdjs.RuntimeScene.prototype.requestChange=function(type,target){
       const scene=this, game=scene.getGame(), C=gdjs.SceneChangeRequest;
       const from=scene.getName();
-      const show=(from==='MainMenu' && target==='CharacterSelect') ||
+      const show=(from==='MainMenu' && ['CharacterSelect','Adventure'].includes(target)) ||
+        (['CharacterMenu','CharacterSelect'].includes(from) && target==='Adventure') ||
         (target==='Battle'&&!VaultarisStreaming.ready(game,'Battle')) ||
         (['LevelsList','LevelsPage2'].includes(from) && target==='Adventure');
       if(!show)return original.call(scene,type,target);

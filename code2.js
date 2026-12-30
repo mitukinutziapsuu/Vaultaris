@@ -95,6 +95,7 @@ gdjs.HeroSelectCode.mapOfGDgdjs_9546HeroSelectCode_9546GDHeroOption3Objects1Obje
 gdjs.HeroSelectCode.mapOfGDgdjs_9546HeroSelectCode_9546GDBtnConfirmHeroObjects1Objects = Hashtable.newFrom({"BtnConfirmHero": gdjs.HeroSelectCode.GDBtnConfirmHeroObjects1});
 gdjs.HeroSelectCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) {
 "use strict";
+  VaultarisOpening.newPlayer(runtimeScene);
   const gv = runtimeScene.getGame().getVariables();
   const sv = runtimeScene.getVariables();
   const findHero = (id) => {
@@ -134,7 +135,7 @@ gdjs.HeroSelectCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) {
     if (idOk('EquipmentDefinitions', 'EquipmentId', ar)) gv.get('EquippedArmorId').setString(ar);
     if (idOk('EquipmentDefinitions', 'EquipmentId', ac)) gv.get('EquippedAccessoryId').setString(ac);
     const freshAdv = [];
-    for (let li = 0; li < 10; li++) {
+    for (let li = 0; li < 30; li++) {
       freshAdv.push({ LevelId: 'level_' + (li + 1), DisplayName: 'Level ' + (li + 1), IsUnlocked: li === 0, IsCompleted: false, HasBeenStarted: false, BossDefeated: false });
     }
     gv.get('LevelProgression').fromJSObject(freshAdv);
@@ -172,7 +173,7 @@ gdjs.HeroSelectCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) {
     // S1: genuinely new game -> fresh independent seeds for all ten levels.
     {
       const fresh = [];
-      for (let li = 0; li < 10; li++) {
+      for (let li = 0; li < 30; li++) {
         let a = Math.floor(Math.random() * 2147483647) + 1;
         let b = Math.floor(Math.random() * 2147483647) + 1;
         let c = Math.floor(Math.random() * 2147483647) + 1;

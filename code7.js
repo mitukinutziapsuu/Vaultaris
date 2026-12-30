@@ -1791,21 +1791,7 @@ gdjs.LevelsListCode.userFunc0x5af7780 = function GDJSInlineCode(runtimeScene) {
       }
       dl.fromJSObject(keep);
     } catch (eReplay) {}
-    const nowEntry = Date.now();
-    if (gv.get('AfkActive').getAsBoolean()) {
-      const flE = Math.round(gv.get('AfkFloor').getAsNumber()) || 0;
-      let stE = gv.get('AfkStartTime').getAsNumber();
-      if (!(stE > 0)) stE = nowEntry;
-      let elHE = (nowEntry - stE) / 3600000;
-      if (!(elHE > 0)) elHE = 0;
-      if (elHE > 0 && flE >= 1) {
-        const rateE = (gv.get('AfkBaseRate').getAsNumber() || 10) * (1 + (flE - 1) * (gv.get('AfkFloorStep').getAsNumber() || 0)) * 1;
-        const winsE = Math.floor(elHE * rateE);
-        if (winsE > 0) gv.get('StatusXP').setNumber(Math.floor(gv.get('StatusXP').getAsNumber() || 0) + winsE * (gv.get('AfkXpPerVictory').getAsNumber() || 2));
-      }
-      gv.get('AfkActive').setBoolean(false);
-      gv.get('AfkStartTime').setNumber(0);
-    }
+    if(gv.get('AfkActive').getAsBoolean())VaultarisAfk.stop(gv,Date.now());
   const save = {
     Version: Math.round(gv.get('SaveFormatVersion').getAsNumber()) || 1,
     EquippedWeaponId: gv.get('EquippedWeaponId').getAsString(),

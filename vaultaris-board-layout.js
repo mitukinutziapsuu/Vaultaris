@@ -1,5 +1,16 @@
 /* Keep native board sprites square and aligned to their logical cells. */
 globalThis.VaultarisBoardLayout=(()=>{
+  function centerEnemy(scene){
+    if(scene.__initialEnemyCentered)return;
+    const v=scene.getVariables(),ts=v.get('TileSize').getAsNumber(),cols=v.get('BoardCols').getAsNumber(),rows=v.get('BoardRows').getAsNumber();
+    const foe=scene.getObjects('EnemyToken')[0];
+    if(!foe||!ts||!cols||!rows||!foe.getVariables().get('CombatId').getAsString())return;
+    const f=foe.getVariables(),x=Math.round(f.get('GX').getAsNumber()),y=Math.round(f.get('GY').getAsNumber());
+    if(x<0||y<0||x>=cols||y>=rows)return;
+    const px=v.get('OriginX').getAsNumber()+(x+.5)*ts,py=v.get('OriginY').getAsNumber()+(y+.5)*ts;
+    foe.setPosition(px-foe.getWidth()/2,py-foe.getHeight()/2);
+    scene.__initialEnemyCentered=true;
+  }
   function update(scene){
     const v=scene.getVariables(),ts=v.get('TileSize').getAsNumber(),
       cols=Math.round(v.get('BoardCols').getAsNumber()),rows=Math.round(v.get('BoardRows').getAsNumber()),
@@ -21,5 +32,5 @@ globalThis.VaultarisBoardLayout=(()=>{
       if(tile.getAngle()!==0)tile.setAngle(0);
     }
   }
-  return {update};
+  return {update,centerEnemy};
 })();

@@ -27,12 +27,15 @@ globalThis.VaultarisWorldArt=(()=>{
       width:object.getWidth()};
   }
   function idFor(id){
+    if(/^enemy_sea_/.test(id||''))return 'sea_'+id.slice(10);
+    if(/^boss_sea_/.test(id||''))return id.slice(5);
     if(/^boss_map_8e_0[1-7]$/.test(id))return 'warden';
     if(/^boss_map_8e_0[89]$/.test(id))return 'trapper';
     if(id==='boss_map_8e_10')return 'sovereign';
     return legacy[id];
   }
-  function strip(id,row,dx=0,dy=0){
+  function strip(id,row,dx=0,dy=0,skill=''){
+    if(id.startsWith('sea_'))return VaultarisSeaMotion.strip(id,row,skill);
     if(id==='warden'){
       const mode=row===0?'Idle':row===2?'Attack':row===3?'Combat_Ready':
         Math.abs(dx)>=Math.abs(dy)?'Run_Side':dy>0?'Run_Front':'Run_Back';
@@ -130,12 +133,14 @@ globalThis.VaultarisWorldArt=(()=>{
       p.x=x;p.y=y;
       const phase=sv.get('PresPhase').getAsString(),bs=sv.get('BattleState').getAsString();
       const state=v.get('State').getAsString(),attack=battle&&VaultarisActionArt.attack(scene,'enemy');
-      const special=battle?bs==='RevealIntents'&&sv.get('EnemyActionType').getAsString()==='Attack':
+      const special=battle?bs==='RevealIntents'&&(sv.get('EnemyActionType').getAsString()==='Attack'||
+        sv.get('Boss6Pending').getAsBoolean()||sv.get('WdChargePending').getAsBoolean()):
         ['Alerted','AmbushReady','Awakened','Angry','Irritated','Agitated','Combat','Combat_Ready'].includes(state);
       const moving=battle?VaultarisActionArt.move(scene,'enemy')&&now-p.last<120:now-p.last<120,row=attack?2:special?3:moving?1:0;
       const key=String(row);
       if(p.phase!==key){p.phase=key;p.start=now;}
-      const tx=strip(id,row,p.dx,p.dy);
+      const skill=battle&&row!==0?sv.get('EnemyAttackName').getAsString():'';
+      const tx=strip(id,row,p.dx,p.dy,skill);
       let sp=st.sprites.get(uid);
       if(!tx){if(sp)sp.visible=false;continue;}
       if(!sp){sp=new PIXI.Sprite(tx[0]);sp.zIndex=9000;layer.addChild(sp);st.sprites.set(uid,sp);}
@@ -149,11 +154,18 @@ globalThis.VaultarisWorldArt=(()=>{
       const cellX=ox+(gx+.5)*ts,cellBottom=oy+(gy+1)*ts;
       let cx=cellX,bottom=cellBottom;
       if(moving&&battle&&!sv.get('TrapperActive').getAsBoolean()){
-        // Retain the native interpolation for ordinary movement only. The
-        // token is centered in its tile by the battle positioning event.
-        const tx=x+w/2,ty=y+h/2,cellY=cellBottom-ts/2;
-        if(Math.abs(tx-cellX)<=ts*1.05&&Math.abs(ty-cellY)<=ts*1.05){
-          cx=tx;bottom=ty+ts/2;
+        // Only accept interpolation along this action's actual segment.
+        // A stale token position at battle entry must not shift the sprite.
+        const ax=ox+(sv.get('PresEX0').getAsNumber()+.5)*ts;
+        const ay=oy+(sv.get('PresEY0').getAsNumber()+.5)*ts;
+        const bx=ox+(sv.get('EnemyCommitX').getAsNumber()+.5)*ts;
+        const by=oy+(sv.get('EnemyCommitY').getAsNumber()+.5)*ts;
+        const vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
+        const tx=x+w/2,ty=y+h/2;
+        if(len>0&&Math.abs(cellX-bx)<.1&&Math.abs(cellBottom-ts/2-by)<.1){
+          const t=Math.max(0,Math.min(1,((tx-ax)*vx+(ty-ay)*vy)/len));
+          const ix=ax+t*vx,iy=ay+t*vy;
+          if(Math.hypot(tx-ix,ty-iy)<ts*.15){cx=ix;bottom=iy+ts/2;}
         }
       }
       const flip=moving&&Math.abs(p.dx)>=Math.abs(p.dy)&&p.dx<0;
@@ -161,7 +173,7 @@ globalThis.VaultarisWorldArt=(()=>{
       sp.anchor.set(0,0);sp.scale.set((flip?-1:1)*size/sp.texture.width,size/sp.texture.height);
       sp.position.set(flip?cx+size/2:cx-size/2,bottom-size);
       o.setOpacity(0);shadow(cx,bottom,ts*(sizes[id]||1));
-      if(['warden','majorwarden','sovereign'].includes(id)){
+      if(['warden','majorwarden','sovereign'].includes(id)||eid.startsWith('boss_sea_')){
         const sx=cx+size*.34,sy=bottom-size*.88,r=ts*.10;
         skull(sx,sy,r);
       }

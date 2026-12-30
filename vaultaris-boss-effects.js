@@ -26,7 +26,7 @@ globalThis.VaultarisBossEffects=(()=>{
     const alive=new Set();
     for(const o of objects){
       const v=o.getVariables(),id=v.get(battle?'CombatId':'EnemyId').getAsString();
-      if(!VaultarisBosses.get(id))continue;
+      if(!VaultarisBosses.get(id)||id.startsWith('boss_sea_'))continue;
       const sv=scene.getVariables(),state=sv.get('BattleState').getAsString(),phase=sv.get('PresPhase').getAsString();
       let mode='Idle';
       if(battle&&state==='PresAttack')mode=phase==='strike'?'Attack':'TelegraphAttack';
@@ -60,17 +60,45 @@ globalThis.VaultarisBossEffects=(()=>{
     const id=foe.getVariables().get('CombatId').getAsString(),k=VaultarisBosses.get(id);if(!k)return;
     const state=sv.get('BattleState').getAsString(),pending=sv.get('Boss6Pending').getAsBoolean();
     const active=pending||['RevealIntents','PresAttack','PresMove','AttackResolution'].includes(state);
-    const col=colors[k.style],t=performance.now()/1000,pulse=(Math.sin(t*5)+1)/2;
+    const seaColors={sea_octopus:0x68dbd7,sea_cathedral:0xff83b9,sea_admiral:0xeab66f,
+      sea_bellhermit:0xe9d887,sea_diver:0x66a5ff,sea_voltqueen:0xc2a3ff,
+      sea_leviathan:0xc79a71,sea_goldangler:0xffce57,sea_abysswhale:0x83d2f2,sea_octopusfinal:0x9fe4d8};
+    const col=colors[k.style]||seaColors[k.style]||0x66dfdd,t=performance.now()/1000,pulse=(Math.sin(t*5)+1)/2;
     const tiles=scene.getObjects('Tile'),cells=sv.get('CommittedEnemyAffectedCells').toJSObject()||[];
     if(active)for(const c of cells){
       const tile=tiles.find(o=>{const v=o.getVariables();return Math.round(v.get('GX').getAsNumber())===c.X&&Math.round(v.get('GY').getAsNumber())===c.Y;});
       if(!tile)continue;
       const x=tile.getX(),y=tile.getY(),w=tile.getWidth(),h=tile.getHeight(),cx=x+w/2,cy=y+h/2,r=Math.min(w,h)*(.21+.10*pulse);
       g.lineStyle(2,col,.55+.35*pulse);g.drawRect(x+3,y+3,w-6,h-6);
-      const sides={bell:12,ram:4,ink:4,coral:6,titan:8,brine:24,pearl:4,storm:3,captain:4,mill:8}[k.style];
+      const sides={bell:12,ram:4,ink:4,coral:6,titan:8,brine:24,pearl:4,storm:3,captain:4,mill:8}[k.style]||8;
       g.lineStyle(2,col,.55);g.moveTo(cx+r,cy);
       for(let j=1;j<=sides;j++){const a=j*2*Math.PI/sides+t*.35;g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);}
       for(let j=0;j<4;j++){const a=j*Math.PI/2+t*.6;g.beginFill(col,.35+.35*pulse);g.drawRect(cx+Math.cos(a)*r-2,cy+Math.sin(a)*r-2,4,4);g.endFill();}
+      if(k.style.startsWith('sea_')){
+        const mode=k.style.slice(4),q=r*.7;
+        g.lineStyle(2,col,.8);
+        const line=(a,b,c,d)=>{g.moveTo(cx+a*q,cy+b*q);g.lineTo(cx+c*q,cy+d*q);};
+        if(mode==='octopus'||mode==='octopusfinal'){
+          for(let i=0;i<3;i++)g.drawArc?.(cx,cy,q*(i+1)/3,t+i*2,t+i*2+1.6);
+          for(let i=0;i<3;i++){const a=t+i*2.1;line(0,0,Math.cos(a),Math.sin(a));}
+        }else if(mode==='cathedral'){
+          line(-1,1,0,-1);line(0,-1,1,1);line(-1,.3,1,.3);
+        }else if(mode==='admiral'){
+          line(-1,-.7,0,0);line(0,0,-1,.7);line(0,-.7,1,0);line(1,0,0,.7);
+        }else if(mode==='bellhermit'){
+          g.drawCircle(cx,cy,q*.55);line(0,-1,0,1);
+        }else if(mode==='diver'){
+          line(-1,0,1,0);line(0,-1,0,1);g.drawCircle(cx,cy,q*.35);
+        }else if(mode==='voltqueen'){
+          line(-1,-1,0,0);line(0,0,-.3,.1);line(-.3,.1,1,1);
+        }else if(mode==='leviathan'){
+          line(-1,-.3,-.2,.3);line(-.2,.3,.2,-.5);line(.2,-.5,1,.2);
+        }else if(mode==='goldangler'){
+          g.drawCircle(cx,cy,q*.7);line(0,-1,0,-.6);
+        }else if(mode==='abysswhale'){
+          for(const y of [-.5,0,.5]){line(-1,y,0,y+.2);line(0,y+.2,1,y);}
+        }
+      }
     }
     // Floating transparent insignia identify the boss and its remaining endurance.
     const x=foe.getX()+foe.getWidth()/2,y=foe.getY()+foe.getHeight()*.12-9;

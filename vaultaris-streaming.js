@@ -72,6 +72,11 @@ globalThis.VaultarisStreaming=(()=>{
   }
   function mapIds(game,mapId){
     const v=game.getVariables(),ids=new Set(),p=v.get('EnemyPlacements');
+    const seaFloor=Number((mapId.match(/^waterdeck_(\d+)$/)||[])[1]);
+    if(seaFloor>=21&&seaFloor<=30){
+      for(let i=0;i<16;i++)ids.add(VaultarisSeaArc.pick(seaFloor,i));
+      for(const id of VaultarisSeaArc.majors(seaFloor))ids.add(id);
+    }
     for(let i=0;i<p.getChildrenCount();i++){
       const d=p.getChildAt(i);
       if(d.getChild('MapId').getAsString()===mapId)ids.add(canonical(d.getChild('EnemyId').getAsString()));
@@ -124,7 +129,7 @@ globalThis.VaultarisStreaming=(()=>{
         if(rows?.includes(1))modes.push('Run_Front','Run_Back');
         for(const mode of modes)for(let i=0;i<8;i++)
           paths.push('assets/WardenOriginal/'+mode+'_'+String(Math.floor(i*counts[mode]/8)).padStart(2,'0')+'.png');
-      }else if(art)paths.push('assets/EnemyBehaviorArt/'+art+'.png');
+      }else if(art)paths.push(globalThis.VaultarisSeaAnimationManifest?.[art]?.file||'assets/EnemyBehaviorArt/'+art+'.png');
     }
     return [...new Set(paths)];
   }

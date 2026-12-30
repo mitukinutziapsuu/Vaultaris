@@ -38,12 +38,51 @@ globalThis.VaultarisCrowd = (() => {
     let states=loading.get(game);
     if(!states){states=new Map();loading.set(game,states);}
     if(!states.has(name)) {
-      const p=Promise.all(framesFor(name).map(f=>game.getImageManager().loadResource(f)))
-        .then(()=>{states.set(name,true);})
-        .catch(()=>{states.delete(name);});
-      states.set(name,p);
+      const state={first:false,all:false};states.set(name,state);
+      const frames=framesFor(name),im=game.getImageManager();
+      im.loadResource(frames[0]).then(()=>{
+        state.first=true;
+        return Promise.all(frames.slice(1).map(f=>im.loadResource(f)));
+      }).then(()=>{state.all=true;}).catch(()=>{states.delete(name);});
     }
-    return states.get(name)===true;
+    return !!states.get(name)?.first;
+  }
+  function ready(game,name){return !!loading.get(game)?.get(name)?.all;}
+  // GDevelop constructs sprite animation frames before on-demand images finish
+  // loading. Those frames retain the invalid texture. Render residents from
+  // the image manager's live textures instead of displaying that cached frame.
+  function renderTokens(scene,tokens){
+    const im=scene.getGame().getImageManager();
+    const sprites=scene.__residentSprites ||= new Map();
+    const alive=new Set();
+    for(const token of tokens){
+      const npc=forMap(scene.getVariables().get('AdvLoadedMapId').getAsString()).find(n=>n.id===token.__npcId);
+      if(!npc)continue;
+      const id=token.getUniqueId();alive.add(id);
+      token.setOpacity(0);
+      let entry=sprites.get(id);
+      const files=framesFor(npc.animation);
+      const first=im.getPIXITexture(files[0]);
+      if(!first?.valid||first===im.getInvalidPIXITexture()){
+        if(entry)entry.sprite.visible=false;
+        continue;
+      }
+      if(!entry){
+        const sprite=new PIXI.Sprite(first);
+        scene.getLayer(token.getLayer()).getRendererObject().addChild(sprite);
+        entry={sprite,start:performance.now()};sprites.set(id,entry);
+      }
+      const index=ready(scene.getGame(),npc.animation)?Math.floor((performance.now()-entry.start)/120)%files.length:0;
+      const frame=im.getPIXITexture(files[index]);
+      entry.sprite.texture=frame?.valid&&frame!==im.getInvalidPIXITexture()?frame:first;
+      entry.sprite.visible=true;
+      entry.sprite.position.set(token.getX(),token.getY());
+      entry.sprite.width=token.getWidth();entry.sprite.height=token.getHeight();
+      entry.sprite.zIndex=token.getZOrder();
+    }
+    for(const [id,entry] of sprites)if(!alive.has(id)){
+      entry.sprite.destroy();sprites.delete(id);
+    }
   }
   function install(data) {
     const adventure=data.layouts.find(l=>l.name==='Adventure');
@@ -70,6 +109,11 @@ globalThis.VaultarisCrowd = (() => {
           sprites:frames.map(image=>({image,points:[],originPoint:{name:'origine',x:0,y:0},
             centerPoint:{automatic:true,name:'centre',x:0,y:0}}))
         }]});
+        if(obj.name==='NpcToken'&&!obj.animations.some(a=>a.name===name+'_Still'))
+          obj.animations.push({name:name+'_Still',useMultipleDirections:false,directions:[{
+            looping:false,timeBetweenFrames:.12,sprites:[{image:frames[0],points:[],
+              originPoint:{name:'origine',x:0,y:0},centerPoint:{automatic:true,name:'centre',x:0,y:0}}]
+          }]});
       }
       const portrait=targets.find(o=>o.name==='NpcPortrait');
       if(portrait) {
@@ -130,6 +174,7 @@ globalThis.VaultarisCrowd = (() => {
     return pool[(hash(npc.id)+visit-1)%pool.length];
   }
   function forMap(mapId) {
+    if(/^waterdeck_(2[1-9]|30)$/.test(mapId))return [];
     if(cache.has(mapId)) return cache.get(mapId);
     const fixed=VaultarisStory.npcs.filter(n=>n.mapId===mapId);
     const rng=random(hash(mapId)), total=7+Math.floor(rng()*8);
@@ -193,5 +238,5 @@ globalThis.VaultarisCrowd = (() => {
       }
     }
   }
-  return {install,ensure,forMap,remark,cells,tick,showPortrait,portraitIndex:name=>portraitIndices.get(name)};
+  return {install,ensure,ready,forMap,remark,cells,tick,renderTokens,showPortrait,portraitIndex:name=>portraitIndices.get(name)};
 })();

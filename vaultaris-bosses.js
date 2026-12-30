@@ -88,7 +88,11 @@ globalThis.VaultarisBosses = (() => {
     const face=(x,y)=>Math.abs(hx-x)>Math.abs(hy-y)?[Math.sign(hx-x)||1,0]:[0,Math.sign(hy-y)||1];
     const [fx,fy]=face(ex,ey);
     const pos=()=>[ex,ey];
+    const seaStyle=k.style.startsWith('sea_')?k.style.slice(4):'';
+    const seaSpec=VaultarisSeaBossRules.specs[seaStyle];
     const move=(mode)=>{
+      if(seaSpec&&mode===seaSpec[3])
+        return VaultarisSeaBossRules.movement(mode,{ex,ey,hx,hy,fx,fy,blocked,turn:n(s,'Boss6Turn')});
       let options=mode==='side'?[[-fy,fx],[fy,-fx]]:mode==='away'?[[-fx,-fy],[-fy,fx],[fy,-fx]]:[[fx,fy],[fy,-fx],[-fy,fx]];
       for(const [dx,dy] of options){
         let x=ex,y=ey;
@@ -103,6 +107,10 @@ globalThis.VaultarisBosses = (() => {
     };
     const cells=(shape,x,y)=>{
       const [a,b]=face(x,y), arr=[], seen=new Set();
+      if(seaSpec){
+        const custom=VaultarisSeaBossRules.cells(shape,x,y,{hx,hy,fx:a,fy:b,blocked});
+        if(custom)return custom;
+      }
       const add=(u,v)=>{const z=u+','+v;if(inside(u,v)&&!blocked(u,v)&&!seen.has(z)){seen.add(z);arr.push({X:u,Y:v});}};
       if(shape==='fan'){for(let j=-1;j<=1;j++)add(x+a-j*b,y+b+j*a);}
       if(shape==='line'||shape==='double'){for(let lane=0;lane<(shape==='double'?2:1);lane++)for(let j=1;j<=3;j++){const u=x+a*j-lane*b,v=y+b*j+lane*a;if(blocked(u,v))break;add(u,v);}}
@@ -120,9 +128,23 @@ globalThis.VaultarisBosses = (() => {
         else if(shape==='ink'){add(hx-1,hy);add(hx+1,hy);}
         else for(const [u,v] of dirs)add(hx+u,hy+v);
       }
+      if(shape==='crossHero'){for(const [u,v] of dirs)add(hx+u,hy+v);}
+      if(shape==='octospiral'){
+        for(let i=0;i<4;i++){const [u,v]=dirs[i];for(let j=1;j<=3;j++)
+          add(x+u*j-v*Math.floor(j/2),y+v*j+u*Math.floor(j/2));}
+      }
+      if(shape==='window'){add(hx,hy);for(const u of [-1,1])for(const v of [-1,1])add(hx+u,hy+v);}
+      if(shape==='sail')for(let j=1;j<=3;j++)for(let side=-Math.floor(j/2);side<=Math.floor(j/2);side++)add(x+a*j-b*side,y+b*j+a*side);
+      if(shape==='bellwave')for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)if(Math.max(Math.abs(u),Math.abs(v))>=1)add(x+u,y+v);
+      if(shape==='pressure')for(let j=-2;j<=2;j++){add(hx+j,hy);add(hx,hy+j);}
+      if(shape==='voltage'){add(hx,hy);for(const u of [-1,1])for(const v of [-1,1])add(hx+u,hy+v);}
+      if(shape==='fault')for(let lane=0;lane<2;lane++)for(let j=1;j<=3;j++)add(x+a*j-b*lane,y+b*j+a*lane);
+      if(shape==='lure')for(let u=-2;u<=2;u++)for(let v=-2;v<=2;v++)if(Math.max(Math.abs(u),Math.abs(v))===2)add(hx+u,hy+v);
+      if(shape==='breath')for(let j=1;j<=3;j++)for(let side=-j;side<=j;side++)add(x+a*j-b*side,y+b*j+a*side);
+      if(shape==='parting'){add(hx,hy);for(const u of [-1,1])for(const v of [-1,1])add(hx+u,hy+v);}
       return arr;
     };
-    const config={
+    const config=seaSpec||k.config||{
       bell:['ring1','fan','guard','toward'],ram:['fan','single','fan','rush'],
       ink:['targetCross','ink','push','side'],coral:['cross2','line','guardStrike','toward'],
       titan:['rings','fan','adj','toward'],brine:['vortex','line','pull','away'],
@@ -138,7 +160,10 @@ globalThis.VaultarisBosses = (() => {
     s.get('Boss6Still').setNumber(still);s.get('Boss6Retreat').setNumber(ret);s.get('Boss6PriorHero').fromJSObject({X:hx,Y:hy});
     const secretUsed=s.get('Boss6SecretUsed').getAsBoolean();
     const hp=s.get('Boss6HP').getAsNumber(),max=4;
-    const cond=k.secret==='hp'?max>0&&hp<=max*.25:k.secret==='guard'?n(s,'Boss6Defends')>=2:
+    const cond=seaSpec?VaultarisSeaBossRules.special(seaSpec[4],{
+      still,ret,dist:Math.max(Math.abs(hx-ex),Math.abs(hy-ey)),cols,rows,hx,hy,
+      guarded:s.get('Boss6Guarded').getAsBoolean(),evades:n(s,'Boss6Evades'),defends:n(s,'Boss6Defends')
+    }):k.secret==='hp'?max>0&&hp<=max*.25:k.secret==='guard'?n(s,'Boss6Defends')>=2:
       k.secret==='still'?still>=3:k.secret==='guardAdjacent'?s.get('Boss6Guarded').getAsBoolean()&&Math.max(Math.abs(hx-ex),Math.abs(hy-ey))<=1:
       k.secret==='evade'?n(s,'Boss6Evades')>=2:k.secret==='retreat'?ret>=2:k.secret==='breaks'?n(s,'Boss6Breaks')>=2:
       k.secret==='edge'?hx===0||hy===0||hx===cols-1||hy===rows-1:k.secret==='rotation'?s.get('Boss6AvoidedRotation').getAsBoolean():false;
@@ -149,7 +174,21 @@ globalThis.VaultarisBosses = (() => {
     const secret=!pending&&!secretUsed&&cond;
     if(secret){
       s.get('Boss6SecretUsed').setBoolean(true);index=4;kind='specific';
-      if(k.secret==='guard'){marked=cells('single',ex,ey);attack=true;s.get('Boss6Pierce').setBoolean(true);}
+      if(seaSpec){
+        const responses={
+          octopus:['targetX',true],cathedral:['cross2',false],admiral:['sail',false],
+          bellhermit:['bellwave',true],diver:['pressure',true],voltqueen:['voltage',true],
+          leviathan:['fault',false],goldangler:['lure',true],abysswhale:['breath',true],
+          octopusfinal:['parting',true]
+        };
+        const [shape,delay]=responses[seaStyle];
+        marked=cells(shape,ex,ey);
+        if(delay&&marked.length){
+          s.get('Boss6Sequence').fromJSObject([]);writeLock(marked);
+          s.get('Boss6Pending').setBoolean(true);effect='lock';
+        }else attack=marked.length>0;
+      }
+      else if(k.secret==='guard'){marked=cells('single',ex,ey);attack=true;s.get('Boss6Pierce').setBoolean(true);}
       else if(k.secret==='hp'){f.get('ShellHitsLeft').setNumber(1);effect='guard';s.get('Boss6ForcePower').setBoolean(true);}
       else if(k.secret==='still'){marked=[{X:hx,Y:hy}];pending=true;effect='lock';}
       else if(k.secret==='guardAdjacent'){marked=cells('adj',ex,ey);attack=true;}
@@ -200,7 +239,9 @@ globalThis.VaultarisBosses = (() => {
           marked=cells('single',ex,ey);effect='pull';attack=true;
         } else {marked=cells(shape==='push'?'single':shape,ex,ey);attack=true;if(shape==='push')effect='push';}
       } else {
-        const mode=config[3];if(k.style!=='mill'||turn%2===0){dest=move(mode);type='Move';}
+        const mode=config[3];if(k.style!=='mill'||turn%2===0){
+          dest=move(mode);if(dest[0]!==ex||dest[1]!==ey)type='Move';
+        }
       }
     }
     if(s.get('Boss6Counter').getAsBoolean()&&!pending&&!secret&&index!==2){

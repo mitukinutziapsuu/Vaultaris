@@ -45,6 +45,166 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       await sleep(1000);
     }
     if(!ready)throw Error('Game did not start; exceptions '+errors.slice(0,4).join('\n'));
+    for(let n=0;n<60&&!await evaluate("!!document.querySelector('#va-player-name')");n++)await sleep(500);
+    const progressed=process.env.VA_OPENING_EXISTING==='1';
+    const slotTest=process.env.VA_OPENING_SLOT==='1';
+    if(slotTest)await evaluate(`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene(),st=gdjs.evtTools.storage;
+      s.getVariables().get('SelectedLevelId').setString('level_1');
+      gdjs.LevelsListCode.userFunc0x328e308(s);
+      st.loadJSONFileFromStorage('DarkTacticalSave');const h=new gdjs.Variable();
+      st.readStringFromJSONFile('DarkTacticalSave','dark_tactical_save_1',s,h);
+      const data=JSON.parse(h.getAsString());Object.assign(data,{PlayerName:'Earlier Player',OpeningStorySeen:true,CharacterSlotId:'earlier-slot'});
+      st.writeStringInJSONFile('DarkTacticalSave','dark_tactical_save_1',JSON.stringify(data));
+      st.unloadJSONFile('DarkTacticalSave');return true;
+    })()`);
+    if(progressed)await evaluate(`(()=>{const a=__vaultarisGame.getVariables().get('LevelProgression');
+      for(let i=0;i<a.getChildrenCount();i++){const r=a.getChildAt(i);
+        if(r.getChild('LevelId').getAsString()==='level_2')r.getChild('IsUnlocked').setBoolean(true);}
+      const s=__vaultarisGame.getSceneStack().getCurrentScene();
+      s.getVariables().get('SelectedLevelId').setString('level_1');
+      gdjs.LevelsListCode.userFunc0x328e308(s);
+      return true;})()`);
+    if(process.env.VA_OPENING_VISUAL==='1'&&!progressed){
+      await evaluate(`(()=>{const input=document.querySelector('#va-player-name');input.value='Test Wanderer';
+        document.querySelector('#va-opening button').click();
+        for(let i=0;i<5;i++)document.querySelector('#va-opening button').click();
+        document.querySelectorAll('#va-opening .va-hero')[1].click();return true;})()`);
+      await evaluate("Promise.all([...document.querySelectorAll('#va-opening .va-hero img')].map(i=>i.decode())).then(()=>true)");
+      await sleep(350);
+      const shot=await send('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(path.join(root,'..','character-select-check.png'),Buffer.from(shot.data,'base64'));
+    }
+    const opening=await evaluate(`(()=>{
+      const input=document.querySelector('#va-player-name');
+      if(!input&&!document.querySelector('#va-opening .va-hero'))return false;
+      if(input){input.value='Test Wanderer';document.querySelector('#va-opening button').click();}
+      const art=document.querySelector('#va-opening img');
+      const ok=!!art&&__vaultarisGame.getVariables().get('PlayerName').getAsString()==='Test Wanderer'&&
+        (!input||document.querySelector('#va-opening p')?.textContent.startsWith('Test Wanderer has'));
+      const click=label=>[...document.querySelectorAll('#va-opening button')].find(b=>b.textContent===label)?.click();
+      if(input){click('Next >');click('Back');
+        for(let i=0;i<4;i++)click('Next >');
+        click('Next >');}
+      if(!${progressed}){
+        const panels=[...document.querySelectorAll('#va-opening .va-hero')];
+        if(panels.length!==3)return false;
+        const traits=['Good at parrying and deflecting attacks.','Has good eye and precision.','Insightful.'];
+        for(let i=0;i<3;i++){panels[i].click();
+          if(!document.querySelector('#va-opening .va-description').textContent.includes(traits[i]))return false;}
+        panels[1].click();
+        click('Confirm. Warning: This takes a character slot. Choose wisely');
+      }
+      const st=gdjs.evtTools.storage,h=new gdjs.Variable(),s=__vaultarisGame.getSceneStack().getCurrentScene();
+      st.loadJSONFileFromStorage('DarkTacticalSave');
+      st.readStringFromJSONFile('DarkTacticalSave','dark_tactical_save_1',s,h);
+      const saved=JSON.parse(h.getAsString());st.unloadJSONFile('DarkTacticalSave');
+      return ok&&!document.querySelector('#va-opening')&&saved.OpeningStorySeen&&saved.PlayerName==='Test Wanderer';
+    })()`);
+    if(!opening)throw Error('Opening name or story flow failed');
+    const expected=progressed?'MainMenu':'Adventure';
+    let destination='';
+    for(let n=0;n<120;n++){
+      destination=await evaluate("__vaultarisGame.getSceneStack().getCurrentScene()?.getName()||''");
+      if(destination===expected)break;
+      await sleep(500);
+    }
+    if(destination!==expected)throw Error('Opening went to '+destination+' instead of '+expected);
+    if(!progressed){
+      const entry=await evaluate(`(()=>{const g=__vaultarisGame.getVariables(),s=__vaultarisGame.getSceneStack().getCurrentScene();
+        return {level:g.get('CurrentLevelId').getAsString(),map:g.get('AdvMapId').getAsString(),
+          tutorials:g.get('TutorialEnabled').getAsBoolean(),scene:s.getName()};})()`);
+      if(entry.level!=='level_1'||!entry.map||!entry.tutorials)throw Error('Level 1 initialization failed '+JSON.stringify(entry));
+      let tutorial=false;
+      for(let n=0;n<40&&!tutorial;n++){
+        tutorial=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+          return s?.getName()==='Adventure'&&s.getVariables().get('TutModalOpen').getAsBoolean();})()`);
+        if(!tutorial)await sleep(500);
+      }
+      if(!tutorial)throw Error('Normal Adventure tutorial did not open');
+    }
+    if(process.env.VA_OPENING_ONLY==='1'){
+      if(!slotTest)await send('Page.reload');
+      let resumed=slotTest;
+      for(let n=0;n<120&&!resumed;n++){
+        await sleep(500);
+        try{resumed=await evaluate(`(()=>{const s=window.__vaultarisGame?.getSceneStack().getCurrentScene();
+          return s?.getName()==='MainMenu'&&window.VaultarisOpening?.name()==='Test Wanderer'&&!document.querySelector('#va-opening');})()`);}catch{}
+      }
+      if(!resumed)throw Error('Opening repeated or player name was not restored after reload');
+      if(slotTest){
+        await evaluate("__vaultarisGame.getSceneStack().replace('CharacterSelect',true);true");
+        let selector=false;
+        for(let n=0;n<60&&!selector;n++){
+          await sleep(500);selector=await evaluate("!!document.querySelector('#va-opening button')");
+        }
+        if(!selector)throw Error('Saved character slots were not shown');
+        await evaluate(`[...document.querySelectorAll('#va-opening button')].find(b=>b.textContent.startsWith('Earlier Player')).click();true`);
+        let restored=false;
+        for(let n=0;n<30&&!restored;n++){
+          await sleep(500);
+          restored=await evaluate("VaultarisOpening.name()==='Earlier Player'&&__vaultarisGame.getSceneStack().getCurrentScene()?.getName()==='CharacterMenu'");
+        }
+        if(!restored)throw Error('Earlier character slot did not restore '+JSON.stringify({
+          state:await evaluate("({name:VaultarisOpening.name(),scene:__vaultarisGame.getSceneStack().getCurrentScene()?.getName(),overlay:document.querySelector('#va-opening')?.textContent,error:window.__vaSlotError})"),
+          errors:errors.slice(0,6)
+        }));
+      }
+      console.log('Opening flow and saved-player reload passed',expected);return;
+    }
+    if(process.env.VA_AFK_TEST==='1'){
+      await evaluate(`(()=>{const g=__vaultarisGame;g.getVariables().get('TutorialEnabled').setBoolean(false);
+        g.getSceneStack().replace('CharacterMenu',true);return true;})()`);
+      for(let n=0;n<60&&!await evaluate("!!document.querySelector('.va-ach-launch')");n++)await sleep(500);
+      const locked=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene(),v=__vaultarisGame.getVariables();
+        return {scene:s.getName(),enabled:VaultarisAfk.unlocked(v),opacity:s.getObjects('BtnAFK')[0]?.getOpacity()};})()`);
+      if(locked.scene!=='CharacterMenu'||locked.enabled||locked.opacity!==51)throw Error('AFK lock '+JSON.stringify(locked));
+      await evaluate("document.querySelector('.va-ach-launch').click();true");
+      const cards=await evaluate("({cards:document.querySelectorAll('.va-ach-card').length,hard:document.querySelectorAll('.va-ach-card.hard').length})");
+      if(cards.cards!==30||cards.hard!==10)throw Error('Achievements '+JSON.stringify(cards));
+      if(process.env.VA_AFK_SCREENSHOT==='1'){
+        const shot=await send('Page.captureScreenshot',{format:'png'});
+        fs.writeFileSync(path.join(root,'..','achievements-check.png'),Buffer.from(shot.data,'base64'));
+      }
+      await evaluate("document.querySelector('.va-ach-modal [data-close]').click();true");
+      await evaluate(`(()=>{const v=__vaultarisGame.getVariables(),p=v.get('LevelProgression');
+        for(let i=0;i<p.getChildrenCount();i++){const r=p.getChildAt(i);
+          if(['level_10','level_20'].includes(r.getChild('LevelId').getAsString()))r.getChild('BossDefeated').setBoolean(true);}
+        return true;})()`);
+      await sleep(500);
+      const unlocked=await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
+        return {enabled:VaultarisAfk.unlocked(__vaultarisGame.getVariables()),opacity:s.getObjects('BtnAFK')[0]?.getOpacity()};})()`);
+      if(!unlocked.enabled||unlocked.opacity!==255)throw Error('AFK unlock '+JSON.stringify(unlocked));
+      await evaluate("__vaultarisGame.getSceneStack().replace('AFKFarming',true);true");
+      for(let n=0;n<60&&!await evaluate("!!document.querySelector('.va-afk')");n++)await sleep(500);
+      await evaluate("document.querySelector('.va-afk [data-start]').click();true");
+      await sleep(3000);
+      const active=await evaluate(`(()=>{const v=__vaultarisGame.getVariables();
+        const s=__vaultarisGame.getSceneStack().getCurrentScene();
+        return {active:v.get('AfkActive').getAsBoolean(),floor:v.get('AfkFloor').getAsNumber(),
+          enemies:s.__afkArena?.enemies.length,disabled:document.querySelector('.va-afk [data-start]').disabled};})()`);
+      if(!active.active||active.floor!==20||!active.disabled)throw Error('AFK start '+JSON.stringify(active));
+      if(process.env.VA_AFK_SCREENSHOT==='1'){
+        const shot=await send('Page.captureScreenshot',{format:'png'});
+        fs.writeFileSync(path.join(root,'..','afk-check.png'),Buffer.from(shot.data,'base64'));
+      }
+      const result=await evaluate(`(()=>{const v=__vaultarisGame.getVariables(),before=v.get('StatusXP').getAsNumber();
+        v.get('AfkStartTime').setNumber(Date.now()-60000);
+        VaultarisAfk.settle(v);
+        document.querySelector('.va-afk [data-stop]').click();
+        const st=gdjs.evtTools.storage,h=new gdjs.Variable();st.loadJSONFileFromStorage('DarkTacticalSave');
+        st.readStringFromJSONFile('DarkTacticalSave','dark_tactical_save_1',null,h);
+        const saved=JSON.parse(h.getAsString());st.unloadJSONFile('DarkTacticalSave');
+        return {gain:v.get('StatusXP').getAsNumber()-before,active:v.get('AfkActive').getAsBoolean(),
+          savedActive:saved.AfkActive,savedXP:saved.StatusXP,carry:saved.AfkCarry};})()`);
+      if(result.gain!==3||result.active||result.savedActive||typeof result.carry!=='number')
+        throw Error('AFK reward/save '+JSON.stringify(result));
+      await evaluate("document.querySelector('.va-afk [data-back]').click();true");
+      await sleep(500);
+      if(await evaluate("!!document.querySelector('.va-afk')"))throw Error('AFK overlay did not close');
+      if(errors.length)throw Error('Runtime exceptions '+errors.slice(0,5).join(' | '));
+      console.log('AFK browser checks passed', {locked,unlocked,active,result,cards});return;
+    }
     console.log('Initial scene',await evaluate('window.__vaultarisGame.getSceneStack().getCurrentScene().getName()'));
     await evaluate("window.__vaultarisGame.getSceneStack().replace('Battle', true); true");
     let battle;
@@ -239,6 +399,8 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       v.get('BattleState').setString('PlayerPlanning');v.get('ActionCommitted').setBoolean(false);
       for(let i=0;i<defs.getChildrenCount();i++){
         const d=defs.getChildAt(i),id=d.getChild(d.hasChild('SkillId')?'SkillId':'Id').getAsString();
+        // Passives activate through their rules and cannot be targeted or cast.
+        if(VaultarisBuffs.passive(id)){results.push({id,passive:true});continue;}
         if(enemy){enemy.get('GX').setNumber(id==='skill_shove'?1:v.get('BoardCols').getAsNumber()-1);
           enemy.get('GY').setNumber(id==='skill_shove'?0:v.get('BoardRows').getAsNumber()-1);}
         v.get('AttackSelected').setString(id);vc.startPlan(id);
@@ -257,9 +419,9 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       tiles.forEach((t,i)=>t.setBoolean(blocked[i]));
       if(enemy){enemy.get('GX').setNumber(enemyPos[0]);enemy.get('GY').setNumber(enemyPos[1]);}
       vc.resetPlan();v.get('AttackSelected').setString('');return results;})()`);
-    if(skillPreviews.length!==16 || skillPreviews.some(s=>!s.complete || !s.visible))
+    if(skillPreviews.length<16 || skillPreviews.some(s=>!s.passive&&(!s.complete || !s.visible)))
       throw Error('Skill tile previews incomplete '+JSON.stringify(skillPreviews));
-    console.log('All 16 skill tile previews passed');
+    console.log('All castable skill tile previews passed; passives excluded',skillPreviews.filter(s=>s.passive).length);
     for(const [width,height] of [[360,640],[720,1280],[1280,720]]){
       await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
       await sleep(1200);
@@ -443,6 +605,10 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
     if(!adventure)throw Error('Adventure did not load');
     await sleep(1000);
     console.log('Adventure utility labels',await evaluate(utilityCheck));
+    for(let i=0;i<10;i++){
+      if(await evaluate("!!__vaultarisGame.getSceneStack().getCurrentScene().getObjects('NpcToken').find(o=>o.__npcId==='deckhand'&&!o.isHidden())"))break;
+      await sleep(500);
+    }
     const npcCheck=await evaluate(`(()=>{
       const s=__vaultarisGame.getSceneStack().getCurrentScene();
       const id=s.getVariables().get('AdvLoadedMapId').getAsString();
@@ -452,6 +618,17 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       return {id,npcs};
     })()`);
     console.log('Level 11 NPC',npcCheck);
+    const residentRender=await evaluate(`(()=>{
+      const s=__vaultarisGame.getSceneStack().getCurrentScene(),im=s.getGame().getImageManager();
+      const tokens=s.getObjects('NpcToken').filter(o=>o.__npcId);
+      return tokens.map(o=>{const entry=s.__residentSprites?.get(o.getUniqueId());
+        return {id:o.__npcId,visible:!!entry?.sprite.visible,
+          valid:!!entry?.sprite.texture?.valid&&entry.sprite.texture!==im.getInvalidPIXITexture(),
+          nativeOpacity:o.getOpacity()};});
+    })()`);
+    if(!residentRender.length||residentRender.some(r=>!r.visible||!r.valid||r.nativeOpacity!==0))
+      throw Error('Resident placeholder rendering: '+JSON.stringify(residentRender));
+    console.log('Live resident textures verified',residentRender.length);
     // Place the NPC next to the hero in the test scene, then use the rendered
     // Talk button through the same pointer path as a player.
     await evaluate(`(()=>{const s=__vaultarisGame.getSceneStack().getCurrentScene();
@@ -531,6 +708,8 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       const make=(x,y)=>{const o=s.createObject('EnemyBatch4'),q=o.getVariables();
         q.get('EnemyId').setString('enemy_saltfinskipper');q.get('GX').setNumber(x);q.get('GY').setNumber(y);return o;};
       make(8,8);make(9,8);
+      const map=v.get('AdvLoadedMapId').getAsString();
+      g.get('AdvMapId').setString(map);g.get('SnapMapId').setString(map);g.get('EncounterActive').setBoolean(true);
       g.get('SnapEnemyId').setString('enemy_saltfinskipper');g.get('SnapEnemyGX').setNumber(8);
       g.get('SnapEnemyGY').setNumber(8);g.get('EncounterResult').setString('victory');
       v.get('AdvCombatActive').setBoolean(true);
@@ -548,6 +727,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
       e.get('EnemyId').setString('enemy_saltfinskipper');e.get('GX').setNumber(8);e.get('GY').setNumber(8);
       e.get('EncounterFired').setBoolean(true);e.get('Detected').setBoolean(true);
       g.get('CheckpointRespawn').setString(id+'|3|4');
+      g.get('AdvMapId').setString(id);g.get('SnapMapId').setString(id);g.get('EncounterActive').setBoolean(true);
       g.get('SnapEnemyId').setString('enemy_saltfinskipper');g.get('SnapEnemyGX').setNumber(8);g.get('SnapEnemyGY').setNumber(8);
       g.get('EncounterResult').setString('defeat');v.get('AdvGX').setNumber(9);v.get('AdvGY').setNumber(9);
       gdjs.AdventureCode.userFunc0x280d168(s);

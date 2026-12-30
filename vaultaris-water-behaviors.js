@@ -188,6 +188,13 @@ const quips = {
   "brinealchemist": "The brine solution is bad for your eyesight and your plans.",
   "admiraldrowned": "The admiral rotates the command and expects the floor to obey."
 };
+  for(const [name,,move] of VaultarisSeaArc.creatures){
+    const key=VaultarisSeaArc.slug(name);
+    const i=VaultarisSeaArc.creatures.findIndex(c=>c[0]===name);
+    titles[key]=[name+' Watch',VaultarisSeaCreatures.rows[i][1]];
+    quips[key]='The '+name+' has noticed your approach.';
+    routineQuips[key]='The '+name+' is putting its anatomy to work.';
+  }
   const defs = new Map((gdjs.projectData.variables.find(v=>v.name==='EnemyDefinitions')?.children||[]).map(d=>{const q=Object.fromEntries(d.children.map(c=>[c.name,c.value]));return [q.Id||q.EnemyId,q];}));
   const row = id => typeof id === 'string' ? titles[id.replace(/^enemy_/, '')] && id.startsWith('enemy_') ? VaultarisWaterKits[id] : null : null;
   const key = (id, kind) => 'wd4|' + id + '|' + kind;
@@ -210,6 +217,7 @@ const quips = {
     hist1:'the player’s last completed position', hist2:'up to two distinct previous completed positions',
     altTide:'alternating cardinal and diagonal neighbors of the player’s position'
   };
+  const shapeText=k=>VaultarisSeaCreatures.describe(k)||shapes[k]||'no cells';
   const movement = (m,n=1) => {
     if(m==='leap2') return 'steps away up to '+n+' clear cell'+(n===1?'':'s');
     const text=moves[m]||'remains in place';
@@ -229,11 +237,12 @@ const quips = {
     const k=row(id); if(!k)return null;
     const t=titles[id.slice(6)], name=k.charge;
     if(kind==='spot') return [t[0], 'Wilds: '+(defs.get(id)?.KitTrigger||'World detection activates the encounter')+'.'];
-    if(kind==='routine') return [t[1], 'On a normal turn it '+movement(k.move,k.msteps||1)+'. The attack covers '+shapes[k.shape]+effects({...k,prop:['enemy_netsnatcher','enemy_kelpstrangler'].includes(id)?k.prop:null})];
-    if(kind==='tell') return [name+' Tell','At distance '+k.trig+' or less'+(k.aligned?', on the same row or column':'')+', if the charge is available, it marks '+shapes[k.cshape]+'. The marked cells are stored for the next turn.'];
+    if(kind==='routine') return [t[1], 'On a normal turn it '+movement(k.move,k.msteps||1)+'. The attack covers '+shapeText(k.shape)+
+      (k.alt?'. Every third routine action uses '+shapeText(k.alt):'')+effects({...k,prop:['enemy_netsnatcher','enemy_kelpstrangler'].includes(id)?k.prop:null})];
+    if(kind==='tell') return [name+' Tell','At distance '+k.trig+' or less'+(k.aligned?', on the same row or column':'')+', if the charge is available, it marks '+shapeText(k.cshape)+'. The marked cells are stored for the next turn.'];
     if(kind==='release') {
       const move=k.cmove?' Planned movement '+movement(k.cmove,k.csteps||1)+', stopping at obstacles or occupied cells.':'';
-      return [name,'On release, '+(k.prop||k.debuff||k.control&&!k.attackAfter?'the marked effect resolves':'it strikes '+shapes[k.cshape])+'.'+move+effects(k)];
+      return [name,'On release, '+(k.prop||k.debuff||k.control&&!k.attackAfter?'the marked effect resolves':'it strikes '+shapeText(k.cshape))+'.'+move+effects(k)];
     }
     if(kind==='cancel'&&k.cancel)return [name+' Cancelled','If the stored route is blocked or no valid cells remain, the charge is cancelled. The action is spent and the charge enters a 1-turn cooldown.'];
     return null;
