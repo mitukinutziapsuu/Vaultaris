@@ -1,0 +1,36 @@
+const assert=require('assert');
+const trial=require('../vaultaris-octopus-trial.js');
+class V{constructor(v){this.v=v;}get(k){return this.v[k] ||= new V(0);}hasChild(k){return typeof this.v==='object'&&Object.hasOwn(this.v,k);}getChild(k){return this.get(k);}getAsString(){return String(this.v);}getAsNumber(){return Number(this.v);}setNumber(n){this.v=n;}}
+const globalVars=new V({CurrentLevelId:new V('level_21'),SnapMapId:new V('waterdeck_21'),
+  SnapEnemyId:new V('boss_sea_octopus'),EnemyVictoryCounts:new V({}),StatusAgility:new V(4),StatusSpeed:new V(3)});
+const local=new V({PlayerAgiMod:new V(1),PlayerSpdMod:new V(1)});
+const scene={getGame:()=>({getVariables:()=>globalVars}),getVariables:()=>local};
+globalThis.VaultarisBuffs={speedMultiplier:()=>1};
+globalThis.VaultarisHeroRules={parry:()=>2};
+assert.equal(trial.state(scene).shields,4);
+assert.equal(trial.firstLossAdvances(scene),true);
+const counts=globalVars.get('EnemyVictoryCounts');
+counts.get('boss_sea_octopus').setNumber(0);
+assert.equal(trial.firstLossAdvances(scene),true);
+counts.get('boss_sea_octopus').setNumber(1);
+assert.equal(trial.firstLossAdvances(scene),false);
+counts.get('boss_sea_octopus').setNumber(7);
+assert.equal(trial.firstLossAdvances(scene),false);
+trial.sync(scene);assert.equal(local.get('EnemyAgility').getAsNumber(),0);
+assert.equal(trial.absorb(scene,false,false,false,false),false);
+assert.equal(trial.absorb(scene,true,true,false,false),false);
+assert(trial.absorb(scene,true,false,false,false));assert.equal(trial.state(scene).shields,3);
+assert.equal(trial.state(scene).awakened,false);
+assert(trial.absorb(scene,true,false,false,false));assert.equal(trial.state(scene).shields,2);
+assert.equal(local.get('EnemyAgility').getAsNumber(),10);
+assert.equal(local.get('EnemySpeed').getAsNumber(),8);
+assert.equal(local.get('EnemyParry').getAsNumber(),4);
+assert(trial.absorb(scene,true,false,false,false));assert(trial.absorb(scene,true,false,false,false));
+assert.equal(trial.absorb(scene,true,false,false,false),false);
+globalVars.get('CurrentLevelId').v='level_30';assert.equal(trial.state(scene),null);
+counts.get('boss_sea_octopus').setNumber(0);
+assert.equal(trial.firstLossAdvances(scene),false);
+globalVars.get('CurrentLevelId').v='level_21';
+globalVars.get('SnapEnemyId').v='boss_sea_octopusfinal';
+assert.equal(trial.firstLossAdvances(scene),false);
+console.log('Octopus shield threshold and encounter isolation passed.');

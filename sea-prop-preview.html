@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaultaris · Sea skill props</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e28;color:#e7d5a7;font:16px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#172e39;border-bottom:2px solid #96774a;padding:14px 20px}
+h1{font-size:22px;margin:0 0 10px}button,select{background:#10252e;color:#f5e4bd;border:1px solid #927747;border-radius:5px;padding:8px 12px;font:inherit;cursor:pointer}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:16px}
+article{background:#192f39;border:1px solid #47606a;border-radius:8px;text-align:center;padding:8px}
+canvas{width:100%;max-width:240px;image-rendering:pixelated;background:repeating-conic-gradient(#203945 0% 25%,#1b333e 0% 50%) 50% / 24px 24px}
+strong,small{display:block;margin:4px}small{color:#aac0c5}
+</style>
+<header><h1>Sea skill props</h1>
+<label>Speed <select id="speed"><option value="50">Game · 50 ms</option><option value="150">Review · 150 ms</option><option value="300">Slow · 300 ms</option></select></label>
+<button id="pause">Pause</button></header>
+<main id="grid"></main>
+<script src="vaultaris-sea-prop-catalog.js"></script>
+<script>
+const grid=document.querySelector('#grid'),speed=document.querySelector('#speed'),cards=[];
+let paused=false,frame=0,last=0;
+for(const [id,p] of Object.entries(VaultarisSeaPropCatalog)){
+  const card=document.createElement('article'),canvas=document.createElement('canvas');
+  canvas.width=canvas.height=128;
+  const title=document.createElement('strong'),label=document.createElement('small');
+  title.textContent=p.label;label.textContent=id.slice(4)+' · '+p.skill;
+  card.append(title,canvas,label);grid.append(card);
+  const image=new Image();image.src='assets/SeaProps/'+id+'.png';
+  cards.push({ctx:canvas.getContext('2d'),image});
+}
+document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause';};
+function tick(t){
+  if(!paused&&t-last>=Number(speed.value)){frame=(frame+1)%4;last=t;}
+  for(const {ctx,image} of cards)if(image.complete&&image.naturalWidth){
+    ctx.clearRect(0,0,128,128);ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(image,frame*128,0,128,128,0,0,128,128);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</html>

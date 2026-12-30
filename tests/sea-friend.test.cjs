@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const friend=require('../vaultaris-sea-friend.js');
+assert.deepEqual(Array.from({length:7},(_,i)=>friend.frame((i+.1)/7,true,0)),[7,0,1,2,3,4,5]);
+assert.deepEqual([0,.3,.7,.95].map(p=>friend.frame(p,false,0)),[7,6,5,4]);
+assert(new Set(Array.from({length:8},(_,i)=>friend.frame(1,true,i/6))).size>=3);
+const png=fs.readFileSync(path.join(__dirname,'..','assets','SeaFriend','friend.png'));
+assert.equal(png.readUInt32BE(16),1024);
+assert.equal(png.readUInt32BE(20),128);
+assert.equal(png[25],6,'Animation must retain alpha');
+console.log('Eight transparent friend poses and rise, wave, blink and dive timing verified.');

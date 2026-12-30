@@ -4406,7 +4406,7 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
         const cdW = Math.round(foe.getVariables().get('AttackCooldown').getAsNumber());
         const pendingW = sv.get('WdChargePending').getAsBoolean();
         const readCells = () => { const arr = []; const v = sv.get('WdChargeCells'); for (let i = 0; i < v.getChildrenCount(); i++) { const c = v.getChildAt(i); arr.push({ X: Math.round(c.getChild('X').getAsNumber()), Y: Math.round(c.getChild('Y').getAsNumber()) }); } return arr; };
-        const normalW = () => { const dest = stepDest(K.move === 'awayOrToward' ? (chebW <= 1 ? 'away' : 'toward') : K.move, K.msteps || 1); const f2 = faceTo(dest[0], dest[1]); const turn=sv.get('WdRoutineTurn').getAsNumber()+1;sv.get('WdRoutineTurn').setNumber(turn);const alt=!!K.alt&&turn%3===0;sv.get('WdUseAlt').setBoolean(alt);const cells = shapeCellsW(alt?K.alt:K.shape, dest[0], dest[1], f2[0], f2[1]); if (K.prop && (eid === 'enemy_netsnatcher' || eid === 'enemy_kelpstrangler')) { const propsNow = sv.get('WdProps').toJSObject() || []; const mine = propsNow.filter(p => p.Kind === K.prop).length; const maxP = eid === 'enemy_kelpstrangler' ? 2 : 1; if (mine < maxP) { for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = ex + d[0], y = ey + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const tv = tileVars(x, y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: x, Y: y, Turns: K.propTurns, Kind: K.prop }); sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, [{ X: x, Y: y }], '', nm + ' places a ' + K.prop + '!'); return; } } } } if (K.control && chebW <= 2 && alignedW) { const f3 = faceTo(ex, ey); const tx3 = hx - f3[0], ty3 = hy - f3[1]; if (VaultarisControl.destination(hx,hy,-f3[0],-f3[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f3[0],-f3[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx3); hero.getVariables().get('GY').setNumber(ty3);} commitW('Stay', ex, ey, [{ X: hx, Y: hy }], '', nm + ' pulls you!'); return; } } if (K.debuff && cells.length && heroIn(cells)) { applyDebuffW(K.debuff); commitW('Stay', dest[0], dest[1], cells, '', nm + ' marks you with a debuff!'); return; } if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(1); if (cells.length && heroIn(cells)) commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' intends to strike (' + cells[0].X + ',' + cells[0].Y + ')'); else commitW(dest[0] === ex && dest[1] === ey ? 'Stay' : 'Move', dest[0], dest[1], [], '', nm + ' intends move (' + dest[0] + ',' + dest[1] + ')'); };
+        const normalW = () => { const dest = stepDest(K.move === 'awayOrToward' ? (chebW <= 1 ? 'away' : 'toward') : K.move, K.msteps || 1); const f2 = faceTo(dest[0], dest[1]); const turn=sv.get('WdRoutineTurn').getAsNumber()+1;sv.get('WdRoutineTurn').setNumber(turn);const alt=!!K.alt&&turn%3===0;sv.get('WdUseAlt').setBoolean(alt);const cells = shapeCellsW(alt?K.alt:K.shape, dest[0], dest[1], f2[0], f2[1]); if (K.prop && (eid === 'enemy_netsnatcher' || eid === 'enemy_kelpstrangler')) { const propsNow = sv.get('WdProps').toJSObject() || []; const mine = propsNow.filter(p => p.Kind === K.prop).length; const maxP = eid === 'enemy_kelpstrangler' ? 2 : 1; if (mine < maxP) { for (const d of [[0,-1],[-1,0],[0,1],[1,0]]) { const x = ex + d[0], y = ey + d[1]; if (!inB(x, y) || blockedW(x, y) || (x === hx && y === hy)) continue; const tv = tileVars(x, y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: x, Y: y, Turns: K.propTurns, Kind: K.prop }); sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, [{ X: x, Y: y }], '', nm + ' places a ' + K.prop + '!'); return; } } } } if (K.control && chebW <= 2 && alignedW) { const f3 = faceTo(ex, ey); const tx3 = hx - f3[0], ty3 = hy - f3[1]; if (VaultarisControl.destination(hx,hy,-f3[0],-f3[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f3[0],-f3[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx3); hero.getVariables().get('GY').setNumber(ty3);} commitW('Stay', ex, ey, [{ X: hx, Y: hy }], '', nm + ' pulls you!'); return; } } if (K.debuff && cells.length && (eid.startsWith('enemy_sea_') || heroIn(cells))) { if(eid.startsWith('enemy_sea_'))VaultarisSeaFields.queueDebuff(runtimeScene,K.debuff,cells);else applyDebuffW(K.debuff); commitW(eid.startsWith('enemy_sea_')&&(dest[0]!==ex||dest[1]!==ey)?'Move':'Stay', dest[0], dest[1], cells, '', nm + ' marks you with a debuff!'); return; } if (K.shield && !eid.startsWith('enemy_sea_')) foe.getVariables().get('ShellHitsLeft').setNumber(1); if (cells.length && heroIn(cells)) commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' intends to strike (' + cells[0].X + ',' + cells[0].Y + ')'); else commitW(dest[0] === ex && dest[1] === ey ? 'Stay' : 'Move', dest[0], dest[1], [], '', nm + ' intends move (' + dest[0] + ',' + dest[1] + ')'); };
         if (pendingW) {
           const locked = readCells(); const ldx = Math.round(sv.get('WdChargeDestX').getAsNumber()), ldy = Math.round(sv.get('WdChargeDestY').getAsNumber());
           let cancelW = false;
@@ -4417,11 +4417,11 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
             foe.getVariables().get('AttackCooldown').setNumber(1);
             let dest = [ldx, ldy]; if (ldx === -1) dest = [ex, ey]; else { let cx = ex, cy = ey; const sx2 = Math.sign(ldx - ex), sy2 = Math.sign(ldy - ey); let guard = 0; while ((cx !== ldx || cy !== ldy) && guard++ < 8) { const nx = cx + sx2, ny = cy + sy2; if (!inB(nx, ny) || blockedW(nx, ny) || (nx === hx && ny === hy)) break; cx = nx; cy = ny; } dest = [cx, cy]; }
             if (K.prop && !K.debuff) { const ownerW=VaultarisBuffs.propOwner(runtimeScene,heroIn(locked)); const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === hx && c.Y === hy) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop, Owner:ownerW }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
-            else if (K.debuff && !K.prop) { if (heroIn(locked)) applyDebuffW(K.debuff); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' drains its marked target!'); }
+            else if (K.debuff && !K.prop) { if(eid.startsWith('enemy_sea_'))VaultarisSeaFields.queueDebuff(runtimeScene,K.debuff,locked);else if (heroIn(locked)) applyDebuffW(K.debuff); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' drains its marked target!'); }
             else if (K.prop && K.debuff) { const ownerW=VaultarisBuffs.propOwner(runtimeScene,heroIn(locked)); const propsNow = sv.get('WdProps').toJSObject() || []; for (const c of locked) { if (c.X === hx && c.Y === hy) { applyDebuffW(K.debuff); continue; } if (!inB(c.X, c.Y) || blockedW(c.X, c.Y) || (c.X === ex && c.Y === ey)) continue; const tv = tileVars(c.X, c.Y); if (tv) { tv.get('Blocked').setBoolean(true); tv.get('AffectedMark').setBoolean(true); propsNow.push({ X: c.X, Y: c.Y, Turns: K.propTurns, Kind: K.prop, Owner:ownerW }); } } sv.get('WdProps').fromJSObject(propsNow); commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + '!'); }
             else if (K.control && !K.attackAfter) { const f4 = faceTo(ex, ey); const tx4 = hx - f4[0], ty4 = hy - f4[1]; if (heroIn(locked) && VaultarisControl.destination(hx,hy,-f4[0],-f4[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f4[0],-f4[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx4); hero.getVariables().get('GY').setNumber(ty4);} } commitW('Stay', ex, ey, locked, '', nm + ' ' + K.charge + ' pulls!'); }
             else { const f5 = faceTo(dest[0], dest[1]); const cells = locked.length ? locked : shapeCellsW(K.cshape, dest[0], dest[1], f5[0], f5[1]); if (K.control && heroIn(locked)) { const f6 = faceTo(ex, ey); const tx6 = hx - f6[0], ty6 = hy - f6[1]; if (VaultarisControl.destination(hx,hy,-f6[0],-f6[1],1,bc,br,blockedW)) { if(!VaultarisBuffs.returnControl(runtimeScene,-f6[0],-f6[1],1,(x,y)=>blockedW(x,y)||(x===hx&&y===hy))){hero.getVariables().get('GX').setNumber(tx6); hero.getVariables().get('GY').setNumber(ty6);} } } commitW('Attack', dest[0], dest[1], cells, atk || 'melee_strike', nm + ' ' + K.charge + '!'); }
-            if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(0);
+            if (K.shield) {if(eid.startsWith('enemy_sea_'))VaultarisSeaFields.queueShield(runtimeScene,true);else foe.getVariables().get('ShellHitsLeft').setNumber(0);}
           }
         } else if (cdW > 0) { foe.getVariables().get('AttackCooldown').setNumber(cdW - 1); normalW(); }
         else if (trigOk) {
@@ -4441,7 +4441,7 @@ gdjs.BattleCode.eventsList16(runtimeScene);} //End of subevents
           else if (K.cshape === 'diagSelf') cells = shapeCellsW('diagSelf', dest[0], dest[1], f7[0], f7[1]);
           else cells = shapeCellsW(K.cshape, dest[0], dest[1], f7[0], f7[1]);
           sv.get('WdChargeCells').fromJSObject(cells); sv.get('WdChargeDestX').setNumber(dest[0]); sv.get('WdChargeDestY').setNumber(dest[1]); sv.get('WdChargePending').setBoolean(true);
-          if (K.shield) foe.getVariables().get('ShellHitsLeft').setNumber(1);
+          if (K.shield) {if(eid.startsWith('enemy_sea_'))VaultarisSeaFields.queueShield(runtimeScene);else foe.getVariables().get('ShellHitsLeft').setNumber(1);}
           commitW('Stay', ex, ey, cells, '', nm + ' ' + K.charge + ' — tell locked!');
         } else normalW();
         sv.get('WdPrev2HeroX').setNumber(Math.round(sv.get('WdPrevHeroX').getAsNumber())); sv.get('WdPrev2HeroY').setNumber(Math.round(sv.get('WdPrevHeroY').getAsNumber())); sv.get('WdPrevHeroX').setNumber(hx); sv.get('WdPrevHeroY').setNumber(hy);
@@ -5831,13 +5831,20 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
   const debug = sv.get('ResolvedHitsDebug').getAsString();
   // 8I-1E FIX 6: authoritative victory via the resolver counter (debug string kept for diagnostics only).
   VaultarisBosses.recordResolution(runtimeScene);
+  VaultarisSeaFields.resolveEffects(runtimeScene);
+  VaultarisSeaFields.resolve(runtimeScene);
   let enemyHit = sv.get('ResolvedPlayerHitCount').getAsNumber() > 0;
-  const heroHit = sv.get('ResolvedEnemyHitCount').getAsNumber() > 0;
+  let bossBodyHit = false;
+  let heroHit = sv.get('ResolvedEnemyHitCount').getAsNumber() > 0;
   // PART 9-2: lethal terrain — flags set centrally after final positions (see Lethal terrain resolution group).
   // terrHero forces player defeat with priority (even if Defended, even if the enemy also dies).
   // terrEnemy defeats the enemy through the normal victory path (lethal is not a hit: shell does not block it).
-  const terrHero = sv.get('TerrHeroLethal').getAsBoolean();
-  const terrEnemy = sv.get('TerrEnemyLethal').getAsBoolean();
+  let terrHero = sv.get('TerrHeroLethal').getAsBoolean();
+  let terrEnemy = sv.get('TerrEnemyLethal').getAsBoolean();
+  if(VaultarisOctopusTrial.absorb(runtimeScene,enemyHit,heroHit,terrHero,terrEnemy)){
+    enemyHit=false;
+    sv.get('BattleInfo').setString('Octopus shield broken.');
+  }
   // 8I-2C: Brambleback shell — the first valid unblocked player hit breaks the shell instead of defeating.
   // enemyHit already excludes misses, dodges, clash-blocked and OOB cells; heroHit keeps defeat precedence.
   // Cadence state is independent and untouched here. Non-terminal flow continues via event-23 to TurnCleanup.
@@ -5849,7 +5856,7 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
         target.getVariables().get('ShellHitsLeft').setNumber(0);
         sv.get('Boss6Breaks').setNumber(sv.get('Boss6Breaks').getAsNumber()+1);
         enemyHit=false;
-      } else if (hp.getAsNumber()>1) { hp.setNumber(hp.getAsNumber()-1); enemyHit=false; }
+      } else if (hp.getAsNumber()>1) { hp.setNumber(hp.getAsNumber()-1); enemyHit=false; bossBodyHit=true; }
     }
   }
   let brambleAbsorbed=false;
@@ -5914,28 +5921,32 @@ gdjs.copyArray(runtimeScene.getObjects("BattleInfoText"), gdjs.BattleCode.GDBatt
       try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Deflected!'); } catch (eP0) {}
     }
     const isMutual = sv.get('MutualDraw').getAsBoolean() && heroHit && enemyHitAlive && !terrHero && !terrEnemy;
-    if (isMutual && !parryUp) {
+    const octopusStoryAdvance = VaultarisOctopusTrial.firstLossAdvances(runtimeScene) &&
+      ((isMutual && !parryUp) || ((heroHit || terrHero) && !parryUp));
+    VaultarisSeaStates.result(runtimeScene,sv.get('ParryDeflectedPlayer').getAsBoolean()?'deflect':
+      (enemyHitAlive||terrEnemy)&&!heroHit&&!terrHero?'defeat':
+      (bossBodyHit||enemyHit&&!shellSurvived&&!brambleAbsorbed)?'hit':null);
+    if (isMutual && !parryUp && !octopusStoryAdvance) {
       gv.get('EncounterResult').setString('defeat');
       sv.get('BattleState').setString('PlayerDefeated');
       try { runtimeScene.getObjects('BattleInfoText')[0].getBehavior('Text').setText('Mutual defeat — both attacks landed!'); } catch (eM) {}
-    } else if ((heroHit || terrHero) && !parryUp) {
+    } else if ((heroHit || terrHero) && !parryUp && !octopusStoryAdvance) {
     gv.get('EncounterResult').setString('defeat');
     sv.get('BattleState').setString('PlayerDefeated');
-  } else if (enemyHitAlive || terrEnemy) {
+  } else if (enemyHitAlive || terrEnemy || octopusStoryAdvance) {
     try {
       // XP rolled independently once at reward time: Base = F * tier mult, V = max(3, floor(Base*0.05)).
       const snapMapX = gv.get('SnapMapId').getAsString() || '';
       const curX = gv.get('CurrentLevelId').getAsString() || 'level_1';
       const lvlNumX = (s) => { const m = /level_(\d+)/.exec(s || ''); return m ? parseInt(m[1], 10) : 1; };
-      const mapNumX = (s) => { const m = /map_8e_0?(\d+)/.exec(s || ''); return m ? parseInt(m[1], 10) : 0; };
-      let floorX = 1;
+      const mapNumX = (s) => { const m = /(?:map_8e_0?|waterdeck_)(\d+)/.exec(s || ''); return m ? parseInt(m[1], 10) : 0; };
+      let floorX = 0;
       try {
         const ordX = gv.get('LevelMapOrder');
         for (let i = 0; i < ordX.getChildrenCount(); i++) { if (ordX.getChildAt(i).getAsString() === snapMapX) { floorX = i + 1; break; } }
       } catch (eOX) {}
-      if (!(floorX >= 1 && floorX <= 20)) floorX = lvlNumX(curX);
-      if (!(floorX >= 1 && floorX <= 20)) floorX = mapNumX(snapMapX) || 1;
-      if (!(floorX >= 1 && floorX <= 20)) floorX = 1;
+      if (!(floorX >= 1)) floorX = mapNumX(snapMapX) || lvlNumX(curX);
+      if (!(floorX >= 1)) floorX = 1;
       const eidX = gv.get('SnapEnemyId').getAsString() || '';
       let tierX = 'Normal';
       try {
@@ -15627,6 +15638,10 @@ gdjs.copyArray(runtimeScene.getObjects("HzMarksOverlay"), gdjs.BattleCode.GDHzMa
     return true;
   };
   VaultarisBosses.discoverBattle(runtimeScene,discover);
+  if(runtimeScene.__seaFieldSeen){
+    discover(VaultarisWaterBehaviors.key(runtimeScene.__seaFieldSeen,'secret'));
+    runtimeScene.__seaFieldSeen=null;
+  }
   // Generic Clash / Defended Block removed per spec: not enemy-specific, no Insight.
   if (sv.get('SporeActive').getAsBoolean()) discover('spore_spawn');
   if (sv.get('SporeAttacking').getAsBoolean()) discover('spore_attack');

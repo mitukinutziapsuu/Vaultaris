@@ -1341,16 +1341,28 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
         gv.get('CheckpointActivated').fromJSObject([]);
       }
     }
+    let seaLayout=null;
     if (isWaterDeckMap || mapId === 'level_11_tutorial') {
       const deckSeed = (map.hasChild('RiverSeed') ? map.getChild('RiverSeed').getAsNumber() : 1101);
       if (isWaterDeckMap) {
-        const deckGrid = Number(mapId.split('_')[1]) >= 21 ? VaultarisSeaArc.build(W, H, deckSeed, sx, sy, bossX, bossY) : VaultarisDecks.build(W, H, deckSeed, sx, sy, bossX, bossY);
+        const floor=Number(mapId.split('_')[1]);
+        if(floor>=21)seaLayout=VaultarisSeaArc.layout(W,H,deckSeed,sx,sy,bossX,bossY,floor);
+        const deckGrid = seaLayout ? seaLayout.grid : VaultarisDecks.build(W, H, deckSeed, sx, sy, bossX, bossY);
         for (let y = 0; y < H; y++) grid[y] = deckGrid[y];
       }
       const exclude = [[sx, sy, 2], [bossX, bossY, 2]];
       if (mapId === 'level_11_tutorial') exclude.push([2, 4, 2], [10, 6, 2]);
-      const points = VaultarisDecks.checkpoints(grid, sx, sy, bossX, bossY, deckSeed, exclude);
+      const points = Number(mapId.split('_')[1]) >= 21
+        ? VaultarisSeaArc.checkpoints(grid, sx, sy, bossX, bossY, deckSeed)
+        : VaultarisDecks.checkpoints(grid, sx, sy, bossX, bossY, deckSeed, exclude);
       map.getChild('Checkpoints').fromJSObject(points.map(([X, Y]) => ({ X, Y })));
+      if(Number(mapId.split('_')[1])>=21){
+        const active=gv.get('CheckpointRespawn').getAsString();
+        if(active.startsWith(mapId+'|')&&!points.some(([x,y])=>active===mapId+'|'+x+'|'+y)){
+          gv.get('CheckpointRespawn').setString('');
+          gv.get('CheckpointActivated').fromJSObject([]);
+        }
+      }
     }
     const cpCells = [];
     if (map.hasChild('Checkpoints')) {
@@ -1858,7 +1870,8 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
         let badc = false;
         for (const c of cpCells) { if (c[0] === gx && c[1] === gy) { badc = true; break; } }
         if (badc) continue;
-        if (bridgeSet.has(gx + ',' + gy)) continue;
+        // Outer-sea B cells are navigable water, not bridges.
+        if (bridgeSet.has(gx + ',' + gy) && !/^waterdeck_(2[1-9]|30)$/.test(mapIdS3)) continue;
         elig.push([gx, gy]);
       }
       let chosen = [];
@@ -1878,6 +1891,7 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
         const sh = elig.slice();
         for (let i = sh.length - 1; i > 0; i--) { const j = Math.floor(sVal3(eSeed, 5000 + att * 7919 + i) * (i + 1)); const tt = sh[i]; sh[i] = sh[j]; sh[j] = tt; }
         const cand = [];
+        if(seaLayout)cand.push(...VaultarisSeaArc.placeHabitats(sh,wdLevel,seaLayout,s4want));
         for (let pass = 0; pass < 3 && cand.length < s4want; pass++) {
           const need = pass === 0 ? 5 : (pass === 1 ? 4 : 3);
           for (const c of sh) {
@@ -1904,7 +1918,8 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
       const majorsList = [];
       if(wdLevel >= 21 && wdLevel <= 30) {
         const options=VaultarisSeaArc.majors(wdLevel);
-        const available=elig.filter(c=>chosen.every(q=>Math.max(Math.abs(c[0]-q[0]),Math.abs(c[1]-q[1]))>=5));
+        const available=elig.filter(c=>chosen.every(q=>Math.max(Math.abs(c[0]-q[0]),Math.abs(c[1]-q[1]))>=5)&&
+          !seaLayout?.decorations.some(p=>p.x===c[0]&&p.y===c[1]));
         if(options.length && available.length){const c=available[Math.floor(sVal3(eSeed,41001)*available.length)];
           majorsList.push({MapId:mapIdS3,EnemyId:options[wdLevel%options.length],X:c[0],Y:c[1],Facing:'Down'});}
       }
@@ -2022,6 +2037,9 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
       const wrow = [];
       for (let gx = 0; gx < W; gx++) {
         const ch = grid[gy][gx];
+        // Sea maps are drawn by the chunked ocean renderer. Creating a
+        // GDevelop terrain object for every cell duplicates that entire map.
+        if(seaLayout){wrow.push(walkable(ch)?1:0);continue;}
         if (ch === 'T' || ch === 'W' || ch === 'R') {
           const g = runtimeScene.createObject('GrassTile');
           if (g) { g.setPosition(gx * TS, gy * TS); if (g.setWidth) g.setWidth(TS); if (g.setHeight) g.setHeight(TS); if (g.setZOrder) g.setZOrder(0); try { if (g.setColor) g.setColor('204;204;204'); } catch (eDk) {} }
@@ -2132,6 +2150,8 @@ gdjs.AdventureCode.userFunc0x3946360(runtimeScene, objects);
     const branchLenCalc = (map.hasChild('BranchX') ? bfsLen(Math.round(map.getChild('BranchX').getAsNumber()), Math.round(map.getChild('BranchY').getAsNumber()), (map.hasChild('BranchEndX') ? Math.round(map.getChild('BranchEndX').getAsNumber()) : -1), (map.hasChild('BranchEndY') ? Math.round(map.getChild('BranchEndY').getAsNumber()) : -1)) : -1);
     sv.get('AdvRouteInfo').setString(JSON.stringify({ mainLen: mainLenCalc, branchLen: branchLenCalc, branchX: (map.hasChild('BranchX') ? Math.round(map.getChild('BranchX').getAsNumber()) : -1), branchY: (map.hasChild('BranchY') ? Math.round(map.getChild('BranchY').getAsNumber()) : -1), branchEndX: (map.hasChild('BranchEndX') ? Math.round(map.getChild('BranchEndX').getAsNumber()) : -1), branchEndY: (map.hasChild('BranchEndY') ? Math.round(map.getChild('BranchEndY').getAsNumber()) : -1), checkpoints: cpList, bossX: (map.hasChild('BossX') ? Math.round(map.getChild('BossX').getAsNumber()) : -1), bossY: (map.hasChild('BossY') ? Math.round(map.getChild('BossY').getAsNumber()) : -1) }));
     sv.get('AdvRiverList').fromJSObject(rivers);
+    // Open ocean uses B for navigable water. It contains no bridge objects.
+    if (/^waterdeck_(2[1-9]|30)$/.test(mapId)) bridges.length=0;
     sv.get('AdvBridgeList').fromJSObject(bridges);
     sv.get('AdvRiverInfo').setString(JSON.stringify({ rivers: rivers, bridges: bridges, connected: true }));
     sv.get('AdvLakeInfo').setString(JSON.stringify({ lakes: lakes }));
@@ -2411,7 +2431,7 @@ gdjs.AdventureCode.userFunc0x3945bb8 = function GDJSInlineCode(runtimeScene) {
       try { inst.getVariables().get('GY').setNumber(ey); } catch (e3) {}
       if (birdFacing) { try { inst.getVariables().get('Facing').setString(birdFacing); } catch (eF) {} }
     }
-  } catch (eSpawn) {}
+  } catch (eSpawn) { sv.get('EnemySpawnDiagnostic').setString(String(eSpawn.stack||eSpawn)); }
 };
 gdjs.AdventureCode.eventsList2 = function(runtimeScene) {
 
@@ -3010,7 +3030,8 @@ if (isConditionTrue_0) {
     let defeated2 = false;
     try {
       const dl2 = gv.get('DefeatedEnemies');
-      const key2 = sv.get('AdvLoadedMapId').getAsString() + '|' + gx2 + '|' + gy2;
+      const home2=VaultarisOceanScene.home(vv);
+      const key2 = sv.get('AdvLoadedMapId').getAsString() + '|' + home2[0] + '|' + home2[1];
       for (let i = 0; i < dl2.getChildrenCount(); i++) { if (dl2.getChildAt(i).getAsString() === key2) { defeated2 = true; break; } }
     } catch (eD2) {}
     if (defeated2) continue;
@@ -3024,8 +3045,7 @@ if (isConditionTrue_0) {
   const available=cands.filter(c=>{
     const raw=c.getVariables().get('EnemyId').getAsString();
     const boss=VaultarisEncounters.isBoss(runtimeScene.getGame(),raw);
-    const cv=c.getVariables(),key=sv.get('AdvLoadedMapId').getAsString()+'|'+
-      Math.round(cv.get('GX').getAsNumber())+'|'+Math.round(cv.get('GY').getAsNumber());
+    const cv=c.getVariables(),home=VaultarisOceanScene.home(cv),key=sv.get('AdvLoadedMapId').getAsString()+'|'+home[0]+'|'+home[1];
     const id=canonical(raw);
     const wins=counts.hasChild(id)?counts.getChild(id).getAsNumber():0;
     return VaultarisEncounters.allowEncounterPrompt(gv.get('AutoBattleOn').getAsBoolean(),boss,key,
@@ -3037,8 +3057,7 @@ if (isConditionTrue_0) {
   if (!o) return;
   const v = o.getVariables();
   const eid = v.get('EnemyId').getAsString();
-  const gx = Math.round(v.get('GX').getAsNumber());
-  const gy = Math.round(v.get('GY').getAsNumber());
+  const [gx,gy] = VaultarisOceanScene.home(v).map(Math.round);
   if (!eid) return;
   try {
     const vcU = gv.get('EnemyVictoryCounts');
@@ -3327,7 +3346,8 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
     if (!stepped&&!encStates[vv.get('State').getAsString()]) continue;
     inRangeNow = true;
     if (blocked) continue;
-    const ekey = mapId + '|' + gx + '|' + gy;
+    const home=VaultarisOceanScene.home(vv);
+    const ekey = mapId + '|' + home[0] + '|' + home[1];
     if (vv.get('EncounterFired').getAsBoolean() && ekey !== st.fightKey) continue;
     const ck = canon(eid);
     const n = vc.hasChild(ck) ? Math.round(vc.getChild(ck).getAsNumber()) : 0;
@@ -3350,7 +3370,8 @@ gdjs.AdventureCode.userFunc0x5d18258 = function GDJSInlineCode(runtimeScene, obj
     for (const co of objects) {
       if (!co) continue;
       const vv = co.getVariables();
-      const k = mapId + '|' + Math.round(vv.get('GX').getAsNumber()) + '|' + Math.round(vv.get('GY').getAsNumber());
+      const home=VaultarisOceanScene.home(vv);
+      const k = mapId + '|' + home[0] + '|' + home[1];
       if (k === st.fightKey) { try { vv.get('EncounterFired').setBoolean(false); } catch (e) {} }
     }
   }
@@ -3503,13 +3524,16 @@ gdjs.AdventureCode.userFunc0x56c1af0 = function GDJSInlineCode(runtimeScene) {
     try {
       const map = { 'enemy_goblin': 'EnemyGoblin', 'enemy_sporeling': 'EnemySporeling', 'enemy_bird': 'EnemyBird', 'enemy_bear': 'EnemyBear', 'enemy_brambleback': 'EnemyBrambleback', 'major_warden': 'EnemyBear', 'boss_map_8e_01': 'EnemyBear', 'boss_map_8e_02': 'EnemyBear', 'boss_map_8e_03': 'EnemyBear', 'boss_map_8e_04': 'EnemyBear', 'boss_map_8e_05': 'EnemyBear', 'boss_map_8e_06': 'EnemyBear', 'boss_map_8e_07': 'EnemyBear', 'boss_map_8e_08': 'EnemyTrapper', 'boss_map_8e_09': 'EnemyTrapper', 'boss_map_8e_10': 'EnemySovereign', 'enemy_barnaclepup': 'EnemyBatch4', 'enemy_driftcrab': 'EnemyBatch4', 'enemy_netsnatcher': 'EnemyBatch4', 'enemy_buoymimic': 'EnemyBatch4', 'enemy_saltfinskipper': 'EnemyBatch4', 'enemy_lanternleech': 'EnemyBatch4', 'enemy_mooringwraith': 'EnemyBatch4', 'enemy_kelpstrangler': 'EnemyBatch4', 'enemy_foamprowler': 'EnemyBatch4', 'enemy_powdergull': 'EnemyBatch4', 'enemy_ropedancer': 'EnemyBatch4', 'enemy_splinterback': 'EnemyBatch4', 'enemy_cargomaw': 'EnemyBatch4', 'enemy_drownedherald': 'EnemyBatch4', 'enemy_pearlsentinel': 'EnemyBatch4', 'enemy_wakestalker': 'EnemyBatch4', 'enemy_tempestray': 'EnemyBatch4', 'enemy_grudgesailor': 'EnemyBatch4', 'enemy_blacktideoracle': 'EnemyBatch4', 'enemy_abysscourier': 'EnemyBatch4', 'enemy_fleetdevourer': 'EnemyBatch4', 'enemy_rusthookhermit': 'EnemyBatch4', 'enemy_tideledger': 'EnemyBatch4', 'enemy_shellbastion': 'EnemyBatch4', 'enemy_bellkeepereel': 'EnemyBatch4', 'enemy_brinealchemist': 'EnemyBatch4', 'enemy_reefexecutioner': 'EnemyBatch4', 'enemy_anchorgolem': 'EnemyBatch4', 'enemy_dreadhelmsman': 'EnemyBatch4', 'enemy_admiraldrowned': 'EnemyBatch4', 'boss_bellbackwarden': 'EnemyBatch4', 'boss_departuretidemill': 'EnemyBatch4', 'boss_keelbreaker': 'EnemyBatch4', 'boss_ledgermatron': 'EnemyBatch4', 'boss_reefwarden': 'EnemyBatch4', 'boss_belltitan': 'EnemyBatch4', 'boss_brinemaster': 'EnemyBatch4', 'boss_pearlsovereign': 'EnemyBatch4', 'boss_stormkeel': 'EnemyBatch4', 'boss_blacktidecaptain': 'EnemyBatch4' };
       const objName = map[gv.get('SnapEnemyId').getAsString()];
-      if (objName) {
+      // Sea enemies use generated IDs and can patrol away from their spawn.
+      // Match the persistent home cell rather than the current render cell.
+      {
         const egx = Math.round(gv.get('SnapEnemyGX').getAsNumber());
         const egy = Math.round(gv.get('SnapEnemyGY').getAsNumber());
-        for (const o of runtimeScene.getObjects(objName)) {
+        for (const o of VaultarisEncounters.candidates(runtimeScene)) {
           const ov = o.getVariables();
+          const home = VaultarisOceanScene.home(ov);
           if (ov.get('EnemyId').getAsString() === gv.get('SnapEnemyId').getAsString() &&
-              Math.round(ov.get('GX').getAsNumber()) === egx && Math.round(ov.get('GY').getAsNumber()) === egy)
+              Math.round(home[0]) === egx && Math.round(home[1]) === egy)
             o.deleteFromScene(runtimeScene);
         }
       }
@@ -4185,7 +4209,7 @@ gdjs.AdventureCode.userFunc0x3c0acc8(runtimeScene);
     let idx = -1;
     const ord = gv.get('LevelMapOrder');
     for (let i = 0; i < ord.getChildrenCount(); i++) { if (ord.getChildAt(i).getAsString() === mapId) { idx = i; break; } }
-    if (idx < 0 || idx > 19) return;
+    if (idx < 0 || idx > 29) return;
     const defs = gv.get('AdventureTestMaps');
     let map = null;
     for (let i = 0; i < defs.getChildrenCount(); i++) { if (defs.getChildAt(i).getChild('MapId').getAsString() === mapId) { map = defs.getChildAt(i); break; } }
@@ -5036,6 +5060,7 @@ gdjs.copyArray(runtimeScene.getObjects("BtnAlmanacAdventure"), gdjs.AdventureCod
   const chars = [];
   const collect = (name) => { let arr = []; try { arr = runtimeScene.getObjects(name); } catch (eN) { return; } for (const o of arr) { try { const w = o.getWidth(), h = o.getHeight(), cx = o.getX() + w / 2, cy = o.getY() + h / 2; const foot = cy + h * 0.42; chars.push({ l: cx - w * 0.28, r: cx + w * 0.28, t: cy - h * 0.42, b: foot, foot }); o.setZOrder(Math.round(foot / 10)); } catch (eC) {} } };
   collect('Adventurer');
+  const playerChars=chars.slice();
   collect('NpcToken');
   collect('EnemyBatch4');
   for (const n of foeNames) collect(n);
@@ -5044,23 +5069,25 @@ gdjs.copyArray(runtimeScene.getObjects("BtnAlmanacAdventure"), gdjs.AdventureCod
     try { arr = runtimeScene.getObjects(name); } catch (eA) { return; }
     for (const o of arr) {
       let gy = 0, span = 1;
-      try { gy = o.getVariables().get('GY').getAsNumber(); if (isRock) span = o.getVariables().get('Span').getAsNumber() || 1; } catch (eV2) { continue; }
+      try { if(o.hasVariable('GY')){gy=o.getVariables().get('GY').getAsNumber();if(isRock)span=o.getVariables().get('Span').getAsNumber()||1;} else {gy=o.getY()/TS;span=o.getHeight()/TS;} } catch (eV2) { continue; }
       const baseY = (gy + span) * TS;
       try { o.setZOrder(Math.round(baseY / 10)); } catch (eZ) {}
       const w = o.getWidth(), h = o.getHeight(), x = o.getX(), y = o.getY();
       const pl = x, pr = x + w;
       const pt = y + h * (isRock ? 0 : 0.22), pb = y + h;
       let hit = false;
-      for (const c of chars) {
+      for (const c of playerChars) {
         if (baseY <= c.foot) continue;
         if (pl < c.r && pr > c.l && pt < c.b && pb > c.t) { hit = true; break; }
       }
-      try { const cur = o.getOpacity(); const tgt = hit ? 102 : 255; o.setOpacity(Math.round(cur + (tgt - cur) * 0.25)); } catch (eO) {}
+      try { const cur = o.getOpacity(); const tgt = hit ? 128 : 255; o.setOpacity(Math.round(cur + (tgt - cur) * 0.25)); } catch (eO) {}
     }
   };
   applyTo('TreeTile', false);
   applyTo('BushGreenCrop', false);
   applyTo('RockTile', true);
+  applyTo('TreeGreenCrop', false);
+  applyTo('WdProp', false);
 };
 gdjs.AdventureCode.userFunc0x3a90cb0 = function GDJSInlineCode(runtimeScene) {
 "use strict";
@@ -7161,7 +7188,19 @@ gdjs.AdventureCode.userFunc0x280d168 = function GDJSInlineCode(runtimeScene) {
   const result = gv.get('EncounterResult').getAsString();
   const heroes = runtimeScene.getObjects('Adventurer');
   const ENAMES = ['EnemyBatch4','EnemyHusk','EnemyGoblin','EnemySporeling','EnemyBird','EnemyBear','EnemyBrambleback','EnemyTrapper','EnemySovereign','EnemyMireledger','EnemyHushmoth','EnemyGallowskite','EnemyGrudgedoor','EnemyBristlebox','EnemySoggyoracle','EnemyChandelier','EnemyVerdict','EnemyUsher'];
-  const findById = (eid, gx, gy) => { const out = []; for (const nm of ENAMES) { let arr = []; try { arr = runtimeScene.getObjects(nm); } catch (eF) {} for (const o of arr) { const ov = o.getVariables(); if (ov.get('EnemyId').getAsString() === eid && Math.round(ov.get('GX').getAsNumber()) === gx && Math.round(ov.get('GY').getAsNumber()) === gy) out.push(o); } } return out; };
+  const findById = (eid, gx, gy) => {
+    const out = [];
+    for (const nm of ENAMES) {
+      let arr = [];
+      try { arr = runtimeScene.getObjects(nm); } catch (eF) {}
+      for (const o of arr) {
+        const ov = o.getVariables(), home = VaultarisOceanScene.home(ov);
+        if (ov.get('EnemyId').getAsString() === eid &&
+            Math.round(home[0]) === gx && Math.round(home[1]) === gy) out.push(o);
+      }
+    }
+    return out;
+  };
   const resetEnemy = () => {
     try {
       const seid2 = gv.get('SnapEnemyId').getAsString();
@@ -7341,6 +7380,8 @@ elseEventsChainSatisfied = true;
   const sv = runtimeScene.getVariables();
   const grid = __st.grid, W = __st.W, H = __st.H, TS = __st.TS;
   const bridges = __st.bridges, rivers = __st.rivers, lakes = __st.lakes, cpCells = __st.cpCells;
+  const oceanMap=/^waterdeck_(2[1-9]|30)$/.test(__st.mapId);
+  if(oceanMap)bridges.length=0;
   const sx = __st.sx, sy = __st.sy, px = __st.px, py = __st.py;
   const map = __st.map, bossX = __st.bossX, bossY = __st.bossY;
   const nearStart = __st.nearStart, walkable = __st.walkable;
@@ -7384,7 +7425,7 @@ elseEventsChainSatisfied = true;
         }
       }
     } else if (ch === 'B') {
-      const wtr = runtimeScene.createObject('WaterTile');
+      const wtr = oceanMap ? null : runtimeScene.createObject('WaterTile');
       if (wtr) { wtr.setPosition(gx * TS, gy * TS); if (wtr.setWidth) wtr.setWidth(TS); if (wtr.setHeight) wtr.setHeight(TS); if (wtr.setZOrder) wtr.setZOrder(0); }
       const b = /^waterdeck_(2[1-9]|30)$/.test(__st.mapId) ? null : runtimeScene.createObject('BridgeTile');
       if (b) {
@@ -7399,7 +7440,7 @@ elseEventsChainSatisfied = true;
       if (ch === 'D') obj = 'DirtTile';
       else if (ch === 'V' || ch === 'L') obj = 'WaterTile';
       if (ch === 'G' && ((gx * 3 + gy * 7) % 5 === 0)) obj = 'GrassDarkTile';
-      const inst = runtimeScene.createObject(obj);
+      const inst = oceanMap ? null : runtimeScene.createObject(obj);
       if (inst) { inst.setPosition(gx * TS, gy * TS); if (inst.setWidth) inst.setWidth(TS); if (inst.setHeight) inst.setHeight(TS); if (inst.setZOrder) inst.setZOrder(0); }
     }
     wrow.push(walkable(ch) ? 1 : 0);
@@ -8081,6 +8122,11 @@ gdjs.AdventureCode.userFunc0x3847188 = function GDJSInlineCode(runtimeScene) {
     return { mapId: mapId, connected: !!p, pathLen: p ? p.length - 1 : -1, walkable: wc, total: W * H, minWidth: minW, start: [sx, sy], boss: [bossX, bossY] };
   };
   const isWD = mapId === 'level_11_tutorial' || mapId.indexOf('waterdeck_') === 0;
+  // The outer sea has its own terrain and scenery. Do not lay dock tiles,
+  // anchors, life rings, or other deck props over the ocean renderer.
+  if(/^waterdeck_(2[1-9]|30)$/.test(mapId)){
+    sv.get('AdvConnInfo').setString(JSON.stringify(connInfo()));st.appliedFor=key;return;
+  }
   if (!isWD) {
     const info = connInfo();
     sv.get('AdvConnInfo').setString(JSON.stringify(info));

@@ -123,6 +123,7 @@ globalThis.VaultarisStreaming=(()=>{
     const paths=[];
     for(const id of ids){
       const art=VaultarisWorldArt.idFor(canonical(id));
+      if(art?.startsWith('sea_')&&VaultarisOceanCreaturesArt.designs[art.slice(4)])continue;
       if(art==='warden'){
         const modes=['Idle','Run_Side','Attack','Combat_Ready'];
         const counts={Idle:8,Run_Side:12,Attack:12,Combat_Ready:11,Run_Front:12,Run_Back:12};
@@ -136,8 +137,21 @@ globalThis.VaultarisStreaming=(()=>{
   function artNeeded(game,target){
     const v=game.getVariables(),ids=target==='Battle'?[v.get('SnapEnemyId').getAsString()]:
       target==='Adventure'?mapIds(game,v.get('AdvMapId').getAsString()):[];
+    const floor=Number((v.get('AdvMapId').getAsString().match(/^waterdeck_(\d+)$/)||[])[1]);
     return [...new Set([...artPaths(ids,target==='Battle'?[0,1,2,3]:[0,1,3]),
+      ...(target==='Battle'?seaMotionPaths(ids):[]),
+      ...(target==='Adventure'&&floor>=22&&floor<=30?['assets/SeaFooting/tentacle.png']:[]),
       ...(target==='Adventure'?ids.flatMap(id=>VaultarisEncounterReveal.paths(id)):[])])];
+  }
+  function seaMotionPaths(ids){
+    const paths=[];
+    for(const id of ids){
+      const art=VaultarisWorldArt.idFor(canonical(id));
+      if(!globalThis.VaultarisSeaApprovedIds?.has(art))continue;
+      paths.push('assets/SeaDirections/'+art+'.png','assets/SeaAttacks/'+art+'.png','assets/SeaHits/'+art+'.png','assets/SeaDeaths/'+art+'.png','assets/SeaDeflects/'+art+'.png','assets/SeaWindups/'+art+'.png','assets/SeaRecoveries/'+art+'.png','assets/SeaSpecials/'+art+'.png');
+      paths.push(...VaultarisSeaEmergence.paths(art));
+    }
+    return [...paths,...VaultarisSeaProps.paths(ids.map(id=>VaultarisWorldArt.idFor(canonical(id))||''))];
   }
   function loadArt(game,path){
     const s=state(game);if(s.done.has(path))return Promise.resolve();
@@ -169,6 +183,7 @@ globalThis.VaultarisStreaming=(()=>{
     const mapsToLoad=[ids,...near.map(x=>mapIds(game,x.m))];
     const battleJobs=list=>[
       ...artPaths(list).map(p=>[true,p]),
+      ...seaMotionPaths(list).map(p=>[true,p]),
       ...list.flatMap(id=>VaultarisEncounterReveal.paths(id)).map(p=>[true,p]),
       ...nativeBattle(list).map(p=>[false,p])];
     const mapJobs=list=>names('Adventure',list,true).map(p=>[false,p]);

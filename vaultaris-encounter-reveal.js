@@ -22,6 +22,7 @@ globalThis.VaultarisEncounterReveal=(()=>{
   }
   function paths(id){
     const art=VaultarisWorldArt.idFor(id);
+    if(art?.startsWith('sea_')&&VaultarisOceanCreaturesArt.designs[art.slice(4)])return [];
     return art?['assets/EnemyBehaviorArt/'+art+'.png']:(native.get(id)||[]);
   }
   function update(scene){

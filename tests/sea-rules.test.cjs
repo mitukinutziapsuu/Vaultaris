@@ -26,8 +26,8 @@ for(let i=0;i<30;i++){
   }
 }
 for(let floor=21;floor<=30;floor++){
-  const grid=VaultarisSeaArc.build(42,42,900+floor*31,5,35,36,4);
-  assert.equal(grid[35][5],'G');assert.equal(grid[4][36],'G');
+  const grid=VaultarisSeaArc.build(42,42,900+floor*31,5,35,36,4,floor);
+  assert(['G','B'].includes(grid[35][5]));assert(['G','B'].includes(grid[4][36]));
   const queue=[[5,35]],seen=new Set(['5,35']);
   for(let i=0;i<queue.length;i++)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
     const x=queue[i][0]+dx,y=queue[i][1]+dy,key=x+','+y;

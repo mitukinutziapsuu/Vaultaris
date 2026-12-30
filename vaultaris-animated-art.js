@@ -72,7 +72,16 @@ globalThis.VaultarisAnimatedArt=(()=>{
     if(scene.__heroMotionHidden&&scene.__heroMotionHidden!==o)scene.__heroMotionHidden.setOpacity(255);
     if(!sp){sp=new PIXI.Sprite(m.texture);sp.zIndex=9001;scene.getLayer('').getRendererObject().addChild(sp);scene.__heroMotionArt=sp;}
     sp.zIndex=battle?9001:o.getZOrder()+.1;
-    sp.texture=m.texture;sp.visible=true;place(sp,o,m.flip);scene.__heroMotionHidden=o;o.setOpacity(0);
+    sp.texture=m.texture;sp.visible=true;place(sp,o,m.flip);
+    if(!battle){
+      const footing=VaultarisSeaFooting.pose(scene);
+      if(footing){
+        // Compensate for transparent pixels below the drawn feet.
+        const padding=VaultarisSeaFooting.footPadding(m.texture,id);
+        sp.y+=o.getHeight()*padding-footing.tile*(footing.lift-.02);
+      }
+    }
+    scene.__heroMotionHidden=o;o.setOpacity(0);
   }
   // One complete swing takes precedence over locomotion. At most one extra
   // swing is queued when several auto-battles resolve in quick succession.

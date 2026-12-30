@@ -17,16 +17,23 @@ globalThis.VaultarisAlmanacArt = (() => {
   const loaded=new WeakMap();
   function hide(scene){if(scene.__vaAlmanacPortrait)scene.__vaAlmanacPortrait.visible=false;}
   function draw(scene,id,x,y,w,h){
-    const files=framesById[id];if(!files)return false;
-    const game=scene.getGame(), manager=game.getImageManager();
-    let cache=loaded.get(game);if(!cache){cache=new Map();loaded.set(game,cache);}
-    if(!cache.has(id)){
-      cache.set(id,false);
-      Promise.all(files.map(f=>manager.loadResource(f))).then(()=>cache.set(id,true)).catch(()=>cache.delete(id));
+    let textures;
+    const art=globalThis.VaultarisWorldArt?.idFor(id);
+    if(art&&globalThis.VaultarisSeaApprovedIds?.has(art)){
+      textures=VaultarisSeaApprovedArt.strip(art,0);
+      if(!textures)return false;
+    }else{
+      const files=framesById[id];if(!files)return false;
+      const game=scene.getGame(), manager=game.getImageManager();
+      let cache=loaded.get(game);if(!cache){cache=new Map();loaded.set(game,cache);}
+      if(!cache.has(id)){
+        cache.set(id,false);
+        Promise.all(files.map(f=>manager.loadResource(f))).then(()=>cache.set(id,true)).catch(()=>cache.delete(id));
+      }
+      if(!cache.get(id))return false;
+      textures=files.map(f=>manager.getPIXITexture(f));
+      if(textures.some(t=>t===manager.getInvalidPIXITexture()||!t.valid))return false;
     }
-    if(!cache.get(id))return false;
-    const textures=files.map(f=>manager.getPIXITexture(f));
-    if(textures.some(t=>t===manager.getInvalidPIXITexture()||!t.valid))return false;
     let sprite=scene.__vaAlmanacPortrait;
     if(!sprite){sprite=new PIXI.Sprite(textures[0]);scene.getLayer('UI').getRendererObject().addChild(sprite);scene.__vaAlmanacPortrait=sprite;}
     const frame=Math.floor(performance.now()/120)%textures.length;
@@ -36,5 +43,5 @@ globalThis.VaultarisAlmanacArt = (() => {
     sprite.scale.set(scale);sprite.position.set(x+(w-tw*scale)/2,y+(h-th*scale)/2);
     return true;
   }
-  return {has:id=>!!framesById[id],draw,hide,framesById};
+  return {has:id=>!!framesById[id]||!!globalThis.VaultarisSeaApprovedIds?.has(globalThis.VaultarisWorldArt?.idFor(id)),draw,hide,framesById};
 })();

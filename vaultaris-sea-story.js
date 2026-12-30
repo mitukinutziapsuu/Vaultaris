@@ -7,10 +7,10 @@ globalThis.VaultarisSeaStory=(()=>{
       [3,'Fishermen','“Hail, God of Seas, Feeder of Vaultaris!”'],
       [4,'','The fishermen rush forward and forcefully push {player} over the rail. Their feet leave the deck.'],
       [5,'{player}','“You killed Father... You won’t kill me too!”'],
-      [6,'','Exhausted, {player} loses consciousness. Their weapon drifts away as an enormous tentacle approaches.'],
-      [7,'','Underwater, the Octopus gently supports {player} within its vast tentacles.']
     ],
     revelation:[
+      [6,'','Exhausted, {player} loses consciousness. Their weapon drifts away as an enormous tentacle approaches.'],
+      [7,'','Underwater, the Octopus gently supports {player} within its vast tentacles.'],
       [8,'Hollow Sovereign','“They are not the enemy.”'],
       [9,'Octopus','“I never demanded sacrifices. They feared me. I only wanted to save them.”'],
       [10,'Octopus','“The people of other islands hunted me. I brought them here to find shelter. Many died despite my efforts.”'],
@@ -80,6 +80,8 @@ globalThis.VaultarisSeaStory=(()=>{
   }
   function play(kind,name,done,scene){
     if(active||!frames[kind])return false;
+    if(kind==='arrival'||kind==='farewell')VaultarisSeaAudio.beginCombat(scene);
+    if(kind==='revelation'||kind==='shore')VaultarisSeaAudio.silence(scene);
     const pages=frames[kind],root=document.createElement('div');
     root.id='va-sea-cinema';
     root.addEventListener('keydown',e=>e.stopPropagation());
@@ -98,36 +100,6 @@ globalThis.VaultarisSeaStory=(()=>{
     style.textContent='@keyframes vaSeaAppear{from{opacity:0}to{opacity:1}}@keyframes vaSeaTitle{0%,100%{opacity:0;transform:scale(1.04)}20%,78%{opacity:1;transform:scale(1)}}';
     content.append(title,body,next);root.append(style,art,shade,content);document.body.appendChild(root);
     let index=0;active=root;
-    const music=kind==='shore'?new Audio('assets/SeaStory/farewell.wav'):null;
-    const waves=kind==='shore'?new Audio('assets/SeaStory/waves.wav'):null;
-    if(waves){waves.loop=true;waves.volume=.45;music.volume=.65;}
-    let ducked=[],fadeId=0;
-    const enabled=()=>!globalThis.VaultarisAudio||VaultarisAudio.enabled();
-    const start=a=>{const p=a.play();if(p?.catch)p.catch(()=>{});};
-    function duck(){
-      const manager=scene?.getGame().getSoundManager();
-      if(!manager||ducked.length)return;
-      for(const channel of [10,11,12]){
-        const sound=manager.getMusicOnChannel(channel);
-        if(sound){ducked.push([sound,sound.getVolume()]);sound.setVolume(0);}
-      }
-    }
-    function fadeMusic(){
-      cancelAnimationFrame(fadeId);
-      const startTime=performance.now(),volume=music.volume;
-      const step=now=>{music.volume=Math.max(0,volume*(1-(now-startTime)/2200));if(music.volume>0)fadeId=requestAnimationFrame(step);else music.pause();};
-      fadeId=requestAnimationFrame(step);
-    }
-    function audioForPage(){
-      if(kind!=='shore')return;
-      if(index===0&&enabled()){duck();start(waves);}
-      if(index===9&&enabled())start(music);
-      if(index===10)fadeMusic();
-    }
-    function stopAudio(){
-      cancelAnimationFrame(fadeId);music?.pause();waves?.pause();
-      for(const [sound,volume] of ducked)sound.setVolume(volume);
-    }
     function render(){
       const [frame,label,text]=pages[index];
       const numbered=n=>String(n).padStart(2,'0');
@@ -136,7 +108,6 @@ globalThis.VaultarisSeaStory=(()=>{
         index===pages.length-1?'title-storm':'shore-'+numbered(index+1);
       art.src='assets/SeaStory/'+file+'.webp';art.alt='';
       art.style.animation='none';void art.offsetWidth;art.style.animation='vaSeaAppear .35s ease both';
-      audioForPage();
       if(index+1<pages.length){
         const nextFrame=pages[index+1][0],pre=new Image();
         pre.src='assets/SeaStory/'+(['arrival','revelation'].includes(kind)?'voyage-'+numbered(nextFrame):
@@ -155,30 +126,25 @@ globalThis.VaultarisSeaStory=(()=>{
     }
     next.onclick=()=>{
       if(index+1<pages.length){index++;render();return;}
-      stopAudio();root.remove();active=null;done?.();
+      root.remove();active=null;done?.();
     };
     render();next.focus();return true;
   }
-  function talk(scene,line){
+  function talk(scene,line,automatic=false){
     if(active)return;
     const root=document.createElement('div'),panel=document.createElement('section');
-    root.style.cssText='position:fixed;inset:0;z-index:2147482000;background:#07131866;display:flex;align-items:end;justify-content:center;font-family:VaultarisPixel,Georgia,serif;color:#f5e5c3;';
+    root.style.cssText='position:fixed;inset:0;z-index:2147482000;display:flex;align-items:end;justify-content:center;font-family:VaultarisPixel,Georgia,serif;color:#f5e5c3;';
+    root.style.background=automatic?'rgba(0,0,0,0.30)':'#07131866';
     panel.style.cssText='margin:20px;padding:18px;background:#10282d;border:2px solid #ae8750;max-width:760px;display:flex;gap:18px;align-items:center;font-size:22px;';
-    const img=document.createElement('img');img.src='assets/SeaArc/animation/pop-4.png';img.style.cssText='width:110px;image-rendering:pixelated;';
+    const img=document.createElement('div');
+    img.setAttribute('role','img');img.setAttribute('aria-label','The smiling Octopus');
+    img.style.cssText="width:110px;height:110px;flex:none;background-image:url('assets/SeaFriend/friend.png');background-size:880px 110px;background-position:-440px 0;image-rendering:pixelated;";
     const text=document.createElement('div'),name=document.createElement('strong'),body=document.createElement('p'),close=document.createElement('button');
     name.textContent='The Octopus';body.textContent=line;close.textContent='Close';
     close.style.cssText='font:inherit;background:#203d43;color:#f5e5c3;border:1px solid #ae8750;padding:6px 20px;cursor:pointer;';
     text.append(name,body,close);panel.append(img,text);root.append(panel);document.body.append(root);active=root;
     root.addEventListener('keydown',e=>e.stopPropagation());root.addEventListener('keyup',e=>e.stopPropagation());
-    const audio=new Audio('assets/SeaStory/farewell.wav'),saved=[];
-    if(!globalThis.VaultarisAudio||VaultarisAudio.enabled()){
-      for(const ch of [10,11,12]){
-        const snd=scene.getGame().getSoundManager().getMusicOnChannel(ch);
-        if(snd){saved.push([snd,snd.getVolume()]);snd.setVolume(0);}
-      }
-      audio.volume=.55;audio.play().catch(()=>{});
-    }
-    close.onclick=()=>{audio.pause();for(const [s,v] of saved)s.setVolume(v);root.remove();active=null;};
+    close.onclick=()=>{root.remove();active=null;};
     close.focus();
   }
   return {frames,play,talk,adventure,battle,get active(){return !!active;}};

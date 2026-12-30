@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaultaris · Sea attacks</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e28;color:#e7d5a7;font:16px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#172e39;border-bottom:2px solid #96774a;padding:14px 20px}
+h1{font-size:22px;margin:0 0 10px}button,select{background:#10252e;color:#f5e4bd;border:1px solid #927747;border-radius:5px;padding:8px 12px;font:inherit;cursor:pointer}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;padding:16px}
+article{background:#192f39;border:1px solid #47606a;border-radius:8px;text-align:center;padding:8px}
+canvas{width:100%;max-width:256px;image-rendering:pixelated;background:repeating-conic-gradient(#203945 0% 25%,#1b333e 0% 50%) 50% / 24px 24px}
+strong{display:block;margin:4px}small{display:block;color:#aac0c5;min-height:1.5em}
+</style>
+<header><h1>Sea attack review</h1>
+<label>Attack <select id="skill"><option value="0">Signature</option><option value="1">Strike</option><option value="2">Reversal / boss skill</option></select></label>
+<label>Speed <select id="speed"><option value="22">Game · 22 ms</option><option value="75">Review · 75 ms</option><option value="150">Slow · 150 ms</option></select></label>
+<button id="pause">Pause</button></header>
+<main id="grid"></main>
+<script src="vaultaris-sea-approved-frames.js"></script>
+<script src="vaultaris-sea-animation-manifest.js"></script>
+<script>
+const grid=document.querySelector('#grid'),skill=document.querySelector('#skill'),speed=document.querySelector('#speed');
+const cards=[];let paused=false,frame=0,last=0;
+for(const id of VaultarisSeaApprovedIds){
+  const card=document.createElement('article'),canvas=document.createElement('canvas');
+  canvas.width=canvas.height=128;
+  const title=document.createElement('strong'),label=document.createElement('small');
+  title.textContent=id.slice(4);const names=Object.entries(VaultarisSeaAnimationManifest[id].actions);
+  card.append(title,canvas,label);grid.append(card);
+  const image=new Image();image.src='assets/SeaAttacks/'+id+'.png';
+  cards.push({ctx:canvas.getContext('2d'),image,label,names});
+}
+document.querySelector('#pause').onclick=e=>{paused=!paused;e.target.textContent=paused?'Play':'Pause';};
+function tick(t){
+  if(!paused&&t-last>=Number(speed.value)){frame=(frame+1)%16;last=t;}
+  const row=Number(skill.value);
+  for(const {ctx,image,label,names} of cards){
+    label.textContent=names.find(([,n])=>n===row+3)?.[0]||'Reversal · shared strike';
+    if(!image.complete||!image.naturalWidth)continue;
+    ctx.clearRect(0,0,128,128);ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(image,Math.min(frame,7)*128,row*128,128,128,0,0,128,128);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</html>

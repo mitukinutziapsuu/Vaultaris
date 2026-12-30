@@ -188,15 +188,48 @@ const quips = {
   "brinealchemist": "The brine solution is bad for your eyesight and your plans.",
   "admiraldrowned": "The admiral rotates the command and expects the floor to obey."
 };
+  const keyOf=id=>id.replace(/^enemy_(?:sea_)?/,'');
+  const seaQuips=[
+    'Its borrowed shell comes with an unusually sharp deposit.',
+    'The current has acquired a ribbon with opinions.',
+    'It rings once. The glass has other plans.',
+    'Its teeth have filed an objection in both directions.',
+    'A coral garden that insists on pruning visitors.',
+    'The little claw is very proud of its spring.',
+    'Its anchor is a permanent solution to a temporary visitor.',
+    'The lantern is bright enough to hide the hook.',
+    'That patch of kelp has learned to hold a grudge.',
+    'Every spine is pointing at the new arrival.',
+    'It has mistaken the air above the waves for a racetrack.',
+    'A sponge with a very solid argument.',
+    'The blue rings are an excellent reason to keep your distance.',
+    'The sand moves first. The wings follow.',
+    'The vent is hot and the crab is hotter.',
+    'Its shell turns a bad first impression into a second.',
+    'A formal salute precedes the pointy part.',
+    'The pearl comes with a closing argument.',
+    'The pale arms are quite real, unfortunately.',
+    'Someone should tell the lantern the wreck is over.',
+    'The wake arrives a moment before the manta.',
+    'The reef has grown antlers and taken offense.',
+    'It rolls out the welcome with considerable momentum.',
+    'A long answer to a very short question.',
+    'The turtle carries its own fortress.',
+    'The crystal is beautiful from a safe distance.',
+    'A magnificent fan. Terrible place to stand.',
+    'The water goes quiet before the bite.',
+    'Its flashing comb is a warning, not a greeting.',
+    'The shell has reached a very firm conclusion.'
+  ];
   for(const [name,,move] of VaultarisSeaArc.creatures){
     const key=VaultarisSeaArc.slug(name);
     const i=VaultarisSeaArc.creatures.findIndex(c=>c[0]===name);
     titles[key]=[name+' Watch',VaultarisSeaCreatures.rows[i][1]];
-    quips[key]='The '+name+' has noticed your approach.';
-    routineQuips[key]='The '+name+' is putting its anatomy to work.';
+    quips[key]=seaQuips[i];
+    routineQuips[key]=seaQuips[i];
   }
   const defs = new Map((gdjs.projectData.variables.find(v=>v.name==='EnemyDefinitions')?.children||[]).map(d=>{const q=Object.fromEntries(d.children.map(c=>[c.name,c.value]));return [q.Id||q.EnemyId,q];}));
-  const row = id => typeof id === 'string' ? titles[id.replace(/^enemy_/, '')] && id.startsWith('enemy_') ? VaultarisWaterKits[id] : null : null;
+  const row = id => typeof id === 'string' && id.startsWith('enemy_') && titles[keyOf(id)] ? VaultarisWaterKits[id] : null;
   const key = (id, kind) => 'wd4|' + id + '|' + kind;
   const moves = {
     none:'remains in place', toward:'steps toward the player', away:'steps away from the player',
@@ -235,7 +268,11 @@ const quips = {
   };
   function entry(id,kind,range) {
     const k=row(id); if(!k)return null;
-    const t=titles[id.slice(6)], name=k.charge;
+    const t=titles[keyOf(id)], name=k.charge;
+    if(kind==='secret'){
+      const field=globalThis.VaultarisSeaFields?.fields[id.replace(/^enemy_/,'')];
+      return field?[field.name,field.text]:null;
+    }
     if(kind==='spot') return [t[0], 'Wilds: '+(defs.get(id)?.KitTrigger||'World detection activates the encounter')+'.'];
     if(kind==='routine') return [t[1], 'On a normal turn it '+movement(k.move,k.msteps||1)+'. The attack covers '+shapeText(k.shape)+
       (k.alt?'. Every third routine action uses '+shapeText(k.alt):'')+effects({...k,prop:['enemy_netsnatcher','enemy_kelpstrangler'].includes(id)?k.prop:null})];
@@ -247,15 +284,21 @@ const quips = {
     if(kind==='cancel'&&k.cancel)return [name+' Cancelled','If the stored route is blocked or no valid cells remain, the charge is cancelled. The action is spent and the charge enters a 1-turn cooldown.'];
     return null;
   }
-  const kinds=['spot','routine','tell','release','cancel'];
+  const kinds=['spot','routine','tell','release','cancel','secret'];
   function view(id,discovered,range){
     const behaviors=[],mechanics=[];
     for(const kind of kinds){
       if(!discovered.includes(key(id,kind)))continue;
       const e=entry(id,kind,range);if(!e)continue;
-      const q=quips[id.slice(6)];
-      const line=kind==='spot'?q:kind==='routine'?routineQuips[id.slice(6)]:kind==='tell'?'It is making a very public appointment with '+row(id).charge+'.':kind==='release'?'The appointment for '+row(id).charge+' has regrettably begun.':'Even '+row(id).charge+' has to check the road first.';
-      behaviors.push('- '+e[0]+': '+line);mechanics.push(e[0]+': '+e[1]);
+      const q=quips[keyOf(id)];
+      const line=kind==='spot'?q:kind==='routine'?routineQuips[keyOf(id)]:kind==='tell'?'It is making a very public appointment with '+row(id).charge+'.':kind==='release'?'The appointment for '+row(id).charge+' has regrettably begun.':kind==='secret'?'The terrain has changed its mind.':'Even '+row(id).charge+' has to check the road first.';
+      behaviors.push('- '+e[0]+': '+line);
+      mechanics.push(e[0]+VaultarisSeaSkillTags.label(kind==='secret'?['Special','Props']:VaultarisSeaSkillTags.creatureTags(id,kind))+': '+e[1]);
+      if(kind==='routine'&&id.startsWith('enemy_sea_')){
+        const skills=VaultarisSeaSkillTags.skills(id);
+        for(const skill of skills.filter(s=>s.tags.length===1&&s.tags[0]==='Movement'||s.name.endsWith(' Reversal')))
+          mechanics.push(skill.name+VaultarisSeaSkillTags.label(skill.tags));
+      }
     }
     return {behaviors,mechanics};
   }

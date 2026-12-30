@@ -2,6 +2,24 @@
 <html>
 <head>
     <meta charset="UTF-8"/>
+    <script>
+      // Explicit test sessions use their own save namespace.
+      if (new URLSearchParams(location.search).has('level21test')) {
+        const get=Storage.prototype.getItem, set=Storage.prototype.setItem, remove=Storage.prototype.removeItem;
+        const prefix='vaultaris_level21_test_';
+        if(new URLSearchParams(location.search).get('resettest')==='1'){
+          for(let i=localStorage.length-1;i>=0;i--){
+            const key=localStorage.key(i);
+            if(key?.startsWith(prefix))remove.call(localStorage,key);
+          }
+          const url=new URL(location.href);url.searchParams.delete('resettest');
+          history.replaceState(null,'',url);
+        }
+        Storage.prototype.getItem=function(k){return get.call(this,prefix+k);};
+        Storage.prototype.setItem=function(k,v){return set.call(this,prefix+k,v);};
+        Storage.prototype.removeItem=function(k){return remove.call(this,prefix+k);};
+      }
+    </script>
     <link rel="manifest" href="manifest.webmanifest">
 
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -145,6 +163,8 @@
 
 <script src="vaultaris-export-ui.js"></script>
 <script src="vaultaris-menu-polish.js"></script>
+<script src="vaultaris-sea-audio.js"></script>
+<script src="vaultaris-octopus-trial.js"></script>
 <script src="vaultaris-fusion-drag.js"></script>
 <script src="vaultaris-tile-preview.js"></script>
   <script src="vaultaris-footprint-indicators.js"></script>
@@ -157,6 +177,15 @@
 <script src="vaultaris-sea-arc.js"></script>
 <script src="vaultaris-sea-creatures.js"></script>
 <script src="vaultaris-sea-scenery.js"></script>
+<script src="vaultaris-ocean-art.js"></script>
+<script src="vaultaris-sea-approved-frames.js"></script>
+<script src="vaultaris-sea-approved-art.js"></script>
+<script src="vaultaris-sea-directions.js"></script>
+<script src="vaultaris-sea-direction-alignment.js"></script>
+<script src="vaultaris-octopus-dialogue.js"></script>
+<script src="vaultaris-ocean-depth.js"></script>
+<script src="vaultaris-ocean-scene.js"></script>
+<script src="vaultaris-sea-friend.js"></script>
 <script src="vaultaris-opening.js"></script>
 <script src="vaultaris-resident-dialogue.js"></script>
 <script src="vaultaris-local-remarks.js"></script>
@@ -166,6 +195,7 @@
 <script src="vaultaris-bramble-shell.js"></script>
 <script src="vaultaris-buffs.js"></script>
 <script src="vaultaris-water-kits.js"></script>
+<script src="vaultaris-sea-skill-tags.js"></script>
 <script src="vaultaris-water-behaviors.js"></script>
 <script src="vaultaris-level-nav.js"></script>
 <script src="vaultaris-almanac-art.js"></script>
@@ -178,7 +208,25 @@
 <script src="vaultaris-achievements.js"></script>
 <script src="vaultaris-hero-rules.js"></script>
 <script src="vaultaris-sea-animation-manifest.js"></script>
+<script src="vaultaris-sea-attacks.js"></script>
+<script src="vaultaris-sea-hit-reactions.js"></script>
+<script src="vaultaris-sea-death-animations.js"></script>
+<script src="vaultaris-sea-deflect-animations.js"></script>
+<script src="vaultaris-sea-windups.js"></script>
+<script src="vaultaris-sea-recoveries.js"></script>
+<script src="vaultaris-sea-specials.js"></script>
+<script src="vaultaris-sea-emergence.js"></script>
+<script src="vaultaris-sea-prop-catalog.js"></script>
+<script src="vaultaris-sea-fields.js"></script>
+<script src="vaultaris-sea-props.js"></script>
+<script src="vaultaris-sea-footing-data.js"></script>
+<script src="vaultaris-hero-foot-padding.js"></script>
+<script src="vaultaris-sea-footing.js"></script>
+<script src="vaultaris-ocean-creatures-art.js"></script>
 <script src="vaultaris-sea-motion.js"></script>
+<script src="vaultaris-sea-states.js"></script>
+<script src="vaultaris-sea-waterline.js"></script>
+<script src="vaultaris-battle-terrain.js"></script>
 <script src="vaultaris-world-art.js"></script>
 <script src="vaultaris-encounter-reveal.js"></script>
 <script src="vaultaris-control.js"></script>
@@ -222,6 +270,7 @@
         VaultarisHeroRules.install();
         VaultarisTrees.install();
         VaultarisDecks.install();
+        VaultarisBattleTerrain.install(gdjs.projectData);
         VaultarisEncounterReveal.install(gdjs.projectData);
         VaultarisStreaming.install();
         VaultarisLoading.install();
@@ -232,6 +281,9 @@
         gdjs.CharacterSelectCode.func=scene=>VaultarisOpening.slots(scene,()=>characterSelectStep(scene));
         const battleStep=gdjs.BattleCode.func;
         gdjs.BattleCode.func=function(scene){
+          VaultarisOctopusTrial.sync(scene);
+          VaultarisSeaFields.beginMovement(scene);
+          VaultarisSeaFields.endTurn(scene);
           if(scene.getVariables().get('BattleState').getAsString()==='BattleSetup'&&!scene.__vaBuffSetup){
             VaultarisBuffs.reset(scene);scene.__vaBuffSetup=true;
           }
@@ -244,9 +296,11 @@
           VaultarisHeroRules.beforeBattle(scene);
           if(VaultarisSeaStory.battle(scene))return;
           if(!VaultarisCombatHud.update(scene))battleStep(scene);
+          VaultarisOctopusTrial.sync(scene);
           VaultarisBoardLayout.centerEnemy(scene);
           if(VaultarisSeaStory.battle(scene))return;
           VaultarisCombatHud.defeat(scene);
+          VaultarisBattleTerrain.update(scene);
           VaultarisBoardLayout.update(scene);
           VaultarisLearning.afterBattle(scene);
           VaultarisEnemyParry.update(scene);VaultarisBossEffects.battle(scene);
@@ -310,8 +364,9 @@
             gdjs.AdventureCode.userFunc0x35edbd0(scene,VaultarisEncounters.candidates(scene));
           VaultarisEncounterReveal.update(scene);VaultarisBossEffects.adventure(scene);
           if(VaultarisLearning.checkpoint(scene))return;
-          VaultarisTrees.update(scene);VaultarisWorldArt.update(scene,false);VaultarisCrowd.renderTokens(scene,scene.getObjects('NpcToken'));VaultarisSeaScenery.update(scene);VaultarisStreaming.background(scene.getGame());
+          VaultarisTrees.update(scene);VaultarisWorldArt.update(scene,false);VaultarisCrowd.renderTokens(scene,scene.getObjects('NpcToken'));VaultarisOceanScene.update(scene);VaultarisStreaming.background(scene.getGame());
         };
+        VaultarisSeaAudio.install();
         VaultarisButtonAudit.install();
         var game = new gdjs.RuntimeGame(gdjs.projectData, gdjs.runtimeGameOptions);
         VaultarisAfk.bind(game);
@@ -326,7 +381,26 @@
 
         //Load all assets and start the game
         game.loadAllAssets(function() {
-            VaultarisTypography.ready.then(()=>game.startGameLoop());
+            VaultarisTypography.ready.then(()=>{
+              if (new URLSearchParams(location.search).has('level21test')) {
+                VaultarisOpening.restore({OpeningStorySeen:true,PlayerName:'Sea Tester',CharacterSlotId:'level21-test'});
+                const launch=()=>{
+                  const stack=game.getSceneStack();
+                  if(!stack.getCurrentScene()){requestAnimationFrame(launch);return;}
+                  const v=game.getVariables(),levels=v.get('LevelProgression');
+                  for(let i=0;i<levels.getChildrenCount();i++){
+                    const row=levels.getChildAt(i);
+                    row.getChild('IsUnlocked').setBoolean(true);
+                    if(i<20)row.getChild('BossDefeated').setBoolean(true);
+                  }
+                  v.get('CurrentLevelId').setString('level_21');v.get('AdvMapId').setString('waterdeck_21');
+                  v.get('SelectedHeroId').setString('hero_bully');
+                  VaultarisMapReturn.fresh(game);stack.replace('Adventure');
+                };
+                requestAnimationFrame(launch);
+              }
+              game.startGameLoop();
+            });
         });
     })();
 

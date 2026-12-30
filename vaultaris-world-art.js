@@ -113,7 +113,7 @@ globalThis.VaultarisWorldArt=(()=>{
         const w=o.getWidth(),h=o.getHeight(),x=o.getX(),y=o.getY();
         if(battle&&eid){
           const bottom=oy+(v.get('GY').getAsNumber()+1)*ts;
-          if(y+h>bottom)o.setY(bottom-h);
+          if(elite)o.setY(bottom-h/2);else if(y+h>bottom)o.setY(bottom-h);
         }
         shadow(x+w/2,y+h,w*.8);
         if(/^boss_|^major_/i.test(eid))skull(x+w*.84,y+h*.12,ts*.10);
@@ -136,22 +136,68 @@ globalThis.VaultarisWorldArt=(()=>{
       const special=battle?bs==='RevealIntents'&&(sv.get('EnemyActionType').getAsString()==='Attack'||
         sv.get('Boss6Pending').getAsBoolean()||sv.get('WdChargePending').getAsBoolean()):
         ['Alerted','AmbushReady','Awakened','Angry','Irritated','Agitated','Combat','Combat_Ready'].includes(state);
-      const moving=battle?VaultarisActionArt.move(scene,'enemy')&&now-p.last<120:now-p.last<120,row=attack?2:special?3:moving?1:0;
-      const key=String(row);
-      if(p.phase!==key){p.phase=key;p.start=now;}
-      const skill=battle&&row!==0?sv.get('EnemyAttackName').getAsString():'';
-      const tx=strip(id,row,p.dx,p.dy,skill);
+      const moving=battle?VaultarisActionArt.move(scene,'enemy')&&now-p.last<120:
+        id.startsWith('sea_')?v.get('SeaMoving').getAsBoolean():now-p.last<120,row=attack?2:special?3:moving?1:0;
+      let key=String(row),skill=battle&&row!==0?sv.get('EnemyAttackName').getAsString():'';
+      let seaPlan=null,seaMode='';
+      if(id.startsWith('sea_')){
+        const feedback=battle?VaultarisSeaStates.feedback(scene,eid,now):null;
+        if(p.seaMode==='attack'&&(bs!=='PresAttack'||phase!=='strike'))
+          p.recoverUntil=now+VaultarisSeaStates.durations.recovery;
+        seaMode=VaultarisSeaStates.state({
+          battle,phase,presentation:bs,action:sv.get('EnemyActionType').getAsString(),
+          attackId:sv.get('EnemyAttackId').getAsString(),
+          moving:battle?VaultarisActionArt.move(scene,'enemy'):v.get('SeaMoving').getAsBoolean(),
+          alerted:special,feedback:feedback?.mode,recovering:now<(p.recoverUntil||0)
+        });
+        if(seaMode==='attack'||seaMode==='windup')p.recoverUntil=0;
+        skill=battle?sv.get('EnemyAttackName').getAsString():'';
+        if(seaMode==='attack'&&skill)p.lastSeaAttackSkill=skill;
+        if(seaMode==='recovery')skill=p.lastSeaAttackSkill||skill;
+        key=seaMode+'/'+skill+(seaMode==='windup'?'/'+bs+'/'+phase:'');
+        if(p.phase!==key){p.phase=key;p.start=now;}
+        const age=feedback?feedback.age:now-p.start;
+        const duration=feedback?.duration||(seaMode==='windup'?
+          Math.max(50,sv.get('PresWindupDur').getAsNumber()*1000):seaMode==='recovery'?220:550);
+        if(seaMode==='movement'){
+          const mx=battle?sv.get('EnemyCommitX').getAsNumber()-sv.get('PresEX0').getAsNumber():
+            v.has('SeaFaceX')?v.get('SeaFaceX').getAsNumber():p.dx;
+          const my=battle?sv.get('EnemyCommitY').getAsNumber()-sv.get('PresEY0').getAsNumber():
+            v.has('SeaFaceY')?v.get('SeaFaceY').getAsNumber():p.dy;
+          p.seaFacing=VaultarisSeaStates.direction(mx,my);
+        }
+        seaPlan=VaultarisSeaStates.plan(id,seaMode,skill,age,now,duration,p.seaFacing);
+        p.seaMode=seaMode;
+      }else if(p.phase!==key){p.phase=key;p.start=now;}
+        const directional=seaMode==='movement'?
+          VaultarisSeaDirections.strip(id,p.seaFacing):null;
+        const strike=seaMode==='attack'?VaultarisSeaAttacks.strip(id,skill):null;
+        const specialStrike=seaMode==='attack'?VaultarisSeaSpecials.strip(id,skill):null;
+        const hit=seaMode==='hit'?VaultarisSeaHitReactions.strip(id):null;
+        const deflect=seaMode==='deflect'?VaultarisSeaDeflectAnimations.strip(id):null;
+        const windup=battle&&seaMode==='windup'?VaultarisSeaWindups.strip(id,skill):null;
+        const recovery=battle&&seaMode==='recovery'?VaultarisSeaRecoveries.strip(id,skill):null;
+        const emergence=!battle&&id.startsWith('sea_')?VaultarisSeaEmergence.pose(scene,o,id,
+          Math.max(Math.abs(gx-scene.getVariables().get('AdvGX').getAsNumber()),
+            Math.abs(gy-scene.getVariables().get('AdvGY').getAsNumber())),now):null;
+        const tx=emergence?.frames||recovery||windup||deflect||hit||specialStrike||strike||directional||strip(id,seaPlan?seaPlan.line:row,p.dx,p.dy,skill);
       let sp=st.sprites.get(uid);
-      if(!tx){if(sp)sp.visible=false;continue;}
+      if(!tx){if(sp){sp.visible=false;VaultarisSeaWaterline.remove(sp);}continue;}
       if(!sp){sp=new PIXI.Sprite(tx[0]);sp.zIndex=9000;layer.addChild(sp);st.sprites.set(uid,sp);}
-      const index=attack?Math.min(7,Math.floor((now-p.start)/75)):Math.floor(now/(moving?85:140))%8;
+        const index=emergence?emergence.index:recovery?VaultarisSeaRecoveries.frame(now-p.start,VaultarisSeaStates.durations.recovery):
+          windup?VaultarisSeaWindups.frame(now-p.start,Math.max(50,sv.get('PresWindupDur').getAsNumber()*1000),bs==='RevealIntents'):
+          deflect?VaultarisSeaDeflectAnimations.frame(VaultarisSeaStates.feedback(scene,eid,now)?.age||0):
+          hit?VaultarisSeaHitReactions.frame(VaultarisSeaStates.feedback(scene,eid,now)?.age||0):
+          specialStrike?VaultarisSeaSpecials.frame(now-p.start):strike?VaultarisSeaAttacks.frame(now-p.start):directional?VaultarisSeaDirections.frame(now):seaPlan?seaPlan.frame:attack?Math.min(7,Math.floor((now-p.start)/75)):Math.floor(now/(moving?85:140))%8;
       sp.texture=tx[index];sp.visible=true;
       const elite=['warden','majorwarden','sovereign','trapper'].includes(id)||!!VaultarisBosses.get(eid);
-      const size=ts*(sizes[id]||1)*1.35*(elite?1:.8);
+      const size=ts*(eid.startsWith("boss_sea_")?2.4:(sizes[id]||1))*1.35*(elite?1:.8);
       // Logical cells are authoritative. A teleport can change GX/GY before
       // GDevelop updates the token's position, so a cached pixel offset from
       // that token must never be applied to the new cell.
-      const cellX=ox+(gx+.5)*ts,cellBottom=oy+(gy+1)*ts;
+      const rx=!battle&&id.startsWith('sea_')&&v.has('SeaRenderX')?v.get('SeaRenderX').getAsNumber():gx;
+      const ry=!battle&&id.startsWith('sea_')&&v.has('SeaRenderY')?v.get('SeaRenderY').getAsNumber():gy;
+      const cellX=ox+(rx+.5)*ts,cellBottom=oy+(ry+1)*ts;
       let cx=cellX,bottom=cellBottom;
       if(moving&&battle&&!sv.get('TrapperActive').getAsBoolean()){
         // Only accept interpolation along this action's actual segment.
@@ -170,16 +216,56 @@ globalThis.VaultarisWorldArt=(()=>{
       }
       const flip=moving&&Math.abs(p.dx)>=Math.abs(p.dy)&&p.dx<0;
       sp.zIndex=battle?9000:Math.round(cellBottom/10)+.1;
-      sp.anchor.set(0,0);sp.scale.set((flip?-1:1)*size/sp.texture.width,size/sp.texture.height);
-      sp.position.set(flip?cx+size/2:cx-size/2,bottom-size);
+      if(seaPlan){
+          const facing=directional?false:battle&&['windup','attack','recovery','hit','deflect'].includes(seaMode)?
+          sv.get('PresPX0').getAsNumber()<sv.get('PresEX0').getAsNumber():p.seaFacing==='left'||(!p.seaFacing&&flip);
+        sp.anchor.set(.5,1);sp.position.set(cx,bottom);
+          sp.scale.set((facing?-1:1)*size/sp.texture.width*(directional||strike||specialStrike||hit||deflect||windup||recovery||emergence?1:seaPlan.scaleX),size/sp.texture.height*(directional||strike||specialStrike||hit||deflect||windup||recovery||emergence?1:seaPlan.scaleY));
+          // Locomotion sheets have a different amount of transparent padding
+          // from the idle sheets. Match their drawn bounds at the feet.
+          const align=directional&&globalThis.VaultarisSeaDirectionAlignment?.[id]?.[
+            VaultarisSeaDirections.rows[p.seaFacing]];
+          if(align){
+            sp.scale.set((facing?-1:1)*size/sp.texture.width*align.scale,
+              size/sp.texture.height*align.scale);
+            sp.position.set(cx+size/128*align.dx*(facing?-1:1),bottom+size/128*align.dy);
+          }
+          sp.rotation=directional||strike||specialStrike||hit||deflect||windup||recovery||emergence?0:seaPlan.tilt*(facing?-1:1);sp.alpha=seaPlan.alpha;sp.tint=hit||deflect||windup||recovery||specialStrike||emergence?0xffffff:seaPlan.tint;
+        VaultarisSeaWaterline.anchor(sp,id,size,ts);
+        if(battle&&scene.__seaDefeatedId===eid)sp.visible=false;
+      }else{
+        sp.anchor.set(0,0);sp.scale.set((flip?-1:1)*size/sp.texture.width,size/sp.texture.height);
+        sp.position.set(flip?cx+size/2:cx-size/2,bottom-size);
+      }
+      const rank=VaultarisEncounters.rank(scene.getGame(),eid);
+      if(rank>0)VaultarisSeaWaterline.alignMidline(sp,bottom);
+      if(seaPlan)VaultarisSeaWaterline.update(sp,layer,now);
+      if(battle&&VaultarisOctopusTrial.applies(scene)&&eid==='boss_sea_octopus'){
+        const trial=VaultarisOctopusTrial.state(scene);
+        if(!st.trialShield){st.trialShield=new PIXI.Graphics();st.trialShield.zIndex=9100;layer.addChild(st.trialShield);}
+        const g=st.trialShield,b=VaultarisSeaWaterline.bounds(sp.texture);
+        const x=sp.x+((b.left+b.right)/2-sp.anchor.x*sp.texture.width)*sp.scale.x;
+        const y=sp.y+(b.top-sp.anchor.y*sp.texture.height)*sp.scale.y-ts*.08;
+        const r=ts*.075;g.clear();g.visible=sp.visible;
+        for(let i=0;i<4;i++){
+          const px=x+(i-1.5)*r*2.7;
+          g.lineStyle(Math.max(1,r*.17),0x20323b).beginFill(i<trial.shields?(trial.awakened?0xf0b957:0x69d1d0):0x34444d);
+          g.drawPolygon([px-r,y-r*.75,px+r,y-r*.75,px+r*.8,y+r*.2,px,y+r,px-r*.8,y+r*.2]);g.endFill();
+        }
+      }
       o.setOpacity(0);shadow(cx,bottom,ts*(sizes[id]||1));
       if(['warden','majorwarden','sovereign'].includes(id)||eid.startsWith('boss_sea_')){
         const sx=cx+size*.34,sy=bottom-size*.88,r=ts*.10;
         skull(sx,sy,r);
       }
     }
-    for(const [uid,sp] of st.sprites)if(!alive.has(uid)){sp.destroy();st.sprites.delete(uid);st.poses.delete(uid);}
+    if(battle){
+      VaultarisSeaStates.updateDefeat(scene,now);
+      VaultarisSeaProps.update(scene,now);
+    }
+    for(const [uid,sp] of st.sprites)if(!alive.has(uid)){VaultarisSeaWaterline.remove(sp);sp.destroy();st.sprites.delete(uid);st.poses.delete(uid);}
     for(const n of battle?['HeroToken']:['Adventurer','NpcToken']){
+      if(n==='Adventurer'&&VaultarisSeaFooting.pose(scene))continue;
       for(const o of scene.getObjects(n))if(!o.isHidden?.())
         shadow(o.getX()+o.getWidth()/2,o.getY()+o.getHeight(),o.getWidth()*.8);
     }

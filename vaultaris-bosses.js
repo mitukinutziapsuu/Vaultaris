@@ -62,7 +62,8 @@ globalThis.VaultarisBosses = (() => {
     const k=get(id);if(!k)return null;
     const behaviors=[],mechanics=[];
     for(const i of [0,1,2,3,5,4]) if(disc.includes(key(id,i))){
-      behaviors.push('- '+k.names[i]+': '+k.quips[i]);mechanics.push(k.names[i]+': '+k.mechanics[i]);
+      behaviors.push('- '+k.names[i]+': '+k.quips[i]);
+      mechanics.push(k.names[i]+(id.startsWith('boss_sea_')?VaultarisSeaSkillTags.label(VaultarisSeaSkillTags.bossTags(id,i)):'')+': '+k.mechanics[i]);
     }
     if(!disc.includes(key(id,4)))behaviors.push('Hidden behavior yet to be discovered.');
     return {behaviors,mechanics};

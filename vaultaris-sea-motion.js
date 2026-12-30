@@ -16,6 +16,10 @@ globalThis.VaultarisSeaMotion=(()=>{
   const cache=new Map(), sources=new Map();
   function strip(id,row,skill=''){
     if(!id.startsWith('sea_'))return null;
+    const reviewed=globalThis.VaultarisSeaApprovedArt?.strip(id,row);
+    if(reviewed)return reviewed;
+    const original=globalThis.VaultarisOceanCreaturesArt?.strip(id,row,skill);
+    if(original)return original;
     const baked=globalThis.VaultarisSeaAnimationManifest?.[id];
     if(baked){
       const atlasKey='atlas/'+id;

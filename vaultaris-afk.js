@@ -203,15 +203,16 @@ globalThis.VaultarisAfk=(()=>{
     for(let y=0;y<15;y++)for(let x=0;x<15;x++){
       const variation=(x*17+y*31+floor*7)%11;
       ctx.fillStyle=sea?'#265578':deck?'#785039':'#547644';ctx.fillRect(x*t,y*t,t,t);
-      const im=image(sea&&variation<4?sand:!deck&&!sea&&variation<3?dirt:base);
+      const im=sea?(VaultarisSeaApprovedArt.water(variation%8)||VaultarisOceanArt.water(variation%5)).baseTexture.resource.source:
+        image(!deck&&variation<3?dirt:base);
       if(im)ctx.drawImage(im,x*t,y*t,t,t);
       else if(deck){ctx.fillStyle='#4c3327';ctx.fillRect(x*t,y*t,t,2);ctx.fillRect(x*t+(y%2)*19,y*t,2,t);}
       ctx.fillStyle='rgba(8,20,24,.13)';ctx.fillRect(x*t,y*t,t,1);ctx.fillRect(x*t,y*t,1,t);
     }
     for(const p of a.decorations){
       const choices=sea?null:decor(deck);
-      const im=image(sea?'assets/SeaArc/prop-'+Math.floor(p.v*12)+'.png':
-        choices.length?file(choices[Math.floor(p.v*choices.length)]):null);
+      const im=sea?((k,v)=>VaultarisSeaApprovedArt.decoration(k,v)||VaultarisOceanArt.decoration(k,v))([0,3,4,5,7,8,9,10,11][Math.floor(p.v*9)],Math.floor(p.v*4)).baseTexture.resource.source:
+        image(choices.length?file(choices[Math.floor(p.v*choices.length)]):null);
       if(im)ctx.drawImage(im,p.x*t,p.y*t-12,t,t+12);
     }
     const enemy=(e)=>{
@@ -219,14 +220,19 @@ globalThis.VaultarisAfk=(()=>{
       let im,sx=0,sy=0,sw=128;
       if(!id){im=nativeFrame(e.id,Math.floor(a.elapsed*7));sw=0;}
       else if(id==='warden') {im=image('assets/WardenOriginal/Idle_00.png');sw=0;}
-      else if(id.startsWith('sea_')&&globalThis.VaultarisSeaAnimationManifest?.[id]){
-        im=image(VaultarisSeaAnimationManifest[id].file);sx=Math.floor(a.elapsed*7)%8*128;
+      else if(id.startsWith('sea_')&&VaultarisOceanCreaturesArt.designs[id.slice(4)]){
+          const dir=VaultarisSeaStates.direction(7-e.x,7-e.y);
+          const directional=VaultarisSeaDirections.strip(id,dir);
+          const frames=directional||VaultarisSeaApprovedArt.strip(id,1)||VaultarisOceanCreaturesArt.strip(id,1);
+          if(!frames)return;
+          const tx=frames[directional?VaultarisSeaDirections.frame(a.elapsed*1000):Math.floor(a.elapsed*7)%8];im=tx.baseTexture.resource.source;
+        sx=tx.frame.x;sy=tx.frame.y;sw=128;
       }else{
         im=image('assets/EnemyBehaviorArt/'+id+'.png');sx=Math.floor(a.elapsed*7)%8*128;
       }
       const x=e.x*t+t/2,y=e.y*t+t/2+Math.sin(e.age*10)*1.5;
       ctx.fillStyle='rgba(10,15,20,.35)';ctx.beginPath();ctx.ellipse(x,y+13,15,5,0,0,Math.PI*2);ctx.fill();
-      if(im){if(sw)ctx.drawImage(im,sx,0,128,128,x-23,y-25,46,46);
+      if(im){if(sw)ctx.drawImage(im,sx,sy,128,128,x-23,y-25,46,46);
         else ctx.drawImage(im,x-23,y-25,46,46);}
       else {ctx.fillStyle='#a6c6b9';ctx.fillRect(x-9,y-13,18,23);ctx.fillStyle='#45616a';ctx.fillRect(x-13,y-5,26,13);}
     };
